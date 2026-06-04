@@ -3,6 +3,8 @@ import { Geist, Geist_Mono } from "next/font/google"
 import "./globals.css"
 import { TopLoader } from "@/components/top-loader"
 import { RecallShell } from "@/components/app-shell/recall-shell"
+import { Providers } from "@/components/providers"
+import { CookieDialog } from "@/components/cookie-dialog"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Toaster } from "@/components/ui/sonner"
 
@@ -35,9 +37,12 @@ export default function RootLayout({
     >
       <body className="min-h-full bg-background text-foreground">
         <TopLoader />
-        <TooltipProvider delayDuration={200}>
-          <RecallShell>{children}</RecallShell>
-        </TooltipProvider>
+        <Providers>
+          <TooltipProvider delayDuration={200}>
+            <RecallShell>{children}</RecallShell>
+            <CookieDialog />
+          </TooltipProvider>
+        </Providers>
         <Toaster position="bottom-right" />
       </body>
     </html>

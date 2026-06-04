@@ -36,6 +36,7 @@ import {
   useSettingsStore,
   type SolveLayoutPreset,
 } from "@/lib/stores/settings-store"
+import { useProblem } from "@/lib/hooks/use-problem"
 import type { Difficulty, Problem } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -125,6 +126,8 @@ export function SolveWorkbench({
   const elapsed = useActiveTimer()
   const [isFullscreen, setIsFullscreen] = useState(false)
 
+  const { data: liveProblem, isLoading: problemLoading } = useProblem(slug)
+
   // Seed the buffer with starter code the first time this problem opens.
   useEffect(() => {
     if (buffer?.code === undefined || buffer.code === "") {
@@ -132,6 +135,16 @@ export function SolveWorkbench({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug])
+
+  // When LeetCode's real starter code arrives, adopt it — but only if the user
+  // hasn't edited away from the generic placeholder yet.
+  useEffect(() => {
+    const current = useEditorStore.getState().buffers[slug]?.code
+    if (liveProblem?.starterCode && (current === undefined || current === starterCode)) {
+      setCode(slug, liveProblem.starterCode)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveProblem?.starterCode, slug])
 
   const code = buffer?.code ?? starterCode
 
@@ -186,12 +199,19 @@ export function SolveWorkbench({
         </TabsList>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm">
-          <TabsContent value="desc" className="mt-0 space-y-3 text-foreground/85">
-            <p>
-              Problem description for <span className="text-foreground">{problem.title}</span>{" "}
-              is fetched live from LeetCode in the integration phase. This panel will hold
-              the description, examples, and constraints.
-            </p>
+          <TabsContent value="desc" className="mt-0 text-foreground/85">
+            {liveProblem?.contentHtml ? (
+              <div
+                className="lc-content"
+                dangerouslySetInnerHTML={{ __html: liveProblem.contentHtml }}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {problemLoading
+                  ? "Fetching the description from LeetCode…"
+                  : "Description unavailable — reconnect your LeetCode session."}
+              </p>
+            )}
           </TabsContent>
           <TabsContent value="approach" className="mt-0">
             <div className="rounded-lg border border-border bg-elevated p-4">

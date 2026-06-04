@@ -15,6 +15,8 @@ interface AuthStore {
   markValid: () => void
   markExpired: (retry?: () => void) => void
   resolveRetry: () => void
+  /** Close the re-auth dialog without changing validity (user dismissed). */
+  dismiss: () => void
 }
 
 export const useAuthStore = create<AuthStore>((set, get) => ({
@@ -29,4 +31,5 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     queuedRetry?.()
     set({ leetcodeValid: true, sessionExpired: false, queuedRetry: null })
   },
+  dismiss: () => set({ sessionExpired: false }),
 }))
