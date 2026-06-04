@@ -36,6 +36,8 @@ import {
   ResizablePanelGroup,
 } from "@/components/ui/resizable"
 import { CodeEditor } from "./code-editor"
+import { CaptureDialog } from "./capture-dialog"
+import type { RecallGradeLabel } from "@/lib/fsrs/scheduler"
 import { useEditorStore } from "@/lib/stores/editor-store"
 import {
   useSettingsStore,
@@ -321,7 +323,18 @@ export function SolveWorkbench({
   const code = buffer?.code ?? starterCode
 
   const recordRun = useStruggleStore((state) => state.recordRun)
+  const struggle = useStruggleStore((state) => state.byProblem[slug])
   const markExpired = useAuthStore((state) => state.markExpired)
+  const [captureOpen, setCaptureOpen] = useState(false)
+
+  const suggestedGrade: RecallGradeLabel =
+    struggle?.revealedTier === "solution"
+      ? "Again"
+      : struggle?.revealedTier === "hint"
+        ? "Hard"
+        : (struggle?.failedRuns ?? 0) > 2
+          ? "Hard"
+          : "Good"
   const [running, setRunning] = useState(false)
   const [lcRunning, setLcRunning] = useState(false)
   const [runSource, setRunSource] = useState<"local" | "leetcode">("local")
@@ -402,6 +415,7 @@ export function SolveWorkbench({
         setVerdict(result)
         if (result.accepted) {
           setTimerStopped(true) // freeze the solve timer once solved
+          setCaptureOpen(true) // prompt the capture/grade step
           toast.success(`Accepted ✓ · solved in ${formatClock(elapsedRef.current)}`)
         } else {
           toast.error(result.statusMsg || "Not accepted")
@@ -595,6 +609,7 @@ export function SolveWorkbench({
     layout.preset === "split-horizontal" ? "vertical" : "horizontal"
 
   return (
+    <>
     <div
       ref={containerRef}
       className="flex h-[calc(100svh-3.5rem)] flex-col bg-background data-[fullscreen=true]:h-screen"
@@ -679,5 +694,14 @@ export function SolveWorkbench({
         )}
       </div>
     </div>
+
+      <CaptureDialog
+        open={captureOpen}
+        onOpenChange={setCaptureOpen}
+        slug={slug}
+        suggestedGrade={suggestedGrade}
+        defaultTrigger={patternName ?? undefined}
+      />
+    </>
   )
 }
