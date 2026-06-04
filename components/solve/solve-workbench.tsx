@@ -7,7 +7,6 @@ import {
   Check,
   CloudUpload,
   LayoutTemplate,
-  Lock,
   Maximize2,
   Minimize2,
   Play,
@@ -16,7 +15,6 @@ import {
   X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Select,
@@ -37,6 +35,8 @@ import {
 } from "@/components/ui/resizable"
 import { CodeEditor } from "./code-editor"
 import { CaptureDialog } from "./capture-dialog"
+import { StruggleGates, type GatePattern } from "./struggle-gates"
+import type { StruggleTier } from "@/lib/types"
 import type { RecallGradeLabel } from "@/lib/fsrs/scheduler"
 import { useEditorStore } from "@/lib/stores/editor-store"
 import {
@@ -91,34 +91,6 @@ function useActiveTimer(active: boolean) {
     return () => clearInterval(interval)
   }, [active])
   return seconds
-}
-
-function GateBadge({
-  label,
-  unlocked,
-  remainingSeconds,
-}: {
-  label: string
-  unlocked: boolean
-  remainingSeconds?: number
-}) {
-  return (
-    <Badge
-      variant="outline"
-      className={cn(
-        "gap-1.5 font-mono text-[11px]",
-        unlocked
-          ? "cursor-pointer border-primary/50 text-primary hover:bg-primary/10"
-          : "text-muted-foreground",
-      )}
-    >
-      {unlocked ? null : <Lock className="size-3" aria-hidden />}
-      {label}
-      {!unlocked && remainingSeconds !== undefined ? (
-        <span className="tabular-nums">{formatClock(remainingSeconds)}</span>
-      ) : null}
-    </Badge>
-  )
 }
 
 function renderRunOutcome(
@@ -271,10 +243,12 @@ function renderVerdict(verdict: SubmitVerdict | null, submitting: boolean) {
 export function SolveWorkbench({
   problem,
   patternName,
+  pattern,
   starterCode,
 }: {
   problem: Problem
   patternName: string | null
+  pattern: GatePattern | null
   starterCode: string
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -407,10 +381,16 @@ export function SolveWorkbench({
       setSubmitting(true)
       setActiveOutput("submit")
       try {
+        const revealedTier = useStruggleStore.getState().byProblem[slug]?.revealedTier ?? null
         const result = await apiFetch<SubmitVerdict>(`/api/lc/submit/${slug}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code, durationSeconds: elapsedRef.current }),
+          body: JSON.stringify({
+            code,
+            durationSeconds: elapsedRef.current,
+            unaided: revealedTier === null,
+            hintLevel: revealedTier,
+          }),
         })
         setVerdict(result)
         if (result.accepted) {
@@ -433,14 +413,24 @@ export function SolveWorkbench({
     void doSubmit()
   }, [code, slug, markExpired])
 
-  const nudgeBudgetSeconds =
-    (problem.difficulty === "Easy"
+  const reveal = useStruggleStore((state) => state.reveal)
+  const budgetMinutes =
+    problem.difficulty === "Easy"
       ? gateBudgets.easy
       : problem.difficulty === "Hard"
         ? gateBudgets.hard
-        : gateBudgets.medium) * 60
-  const nudgeRemaining = Math.max(0, nudgeBudgetSeconds - elapsed)
-  const nudgeUnlocked = nudgeRemaining === 0
+        : gateBudgets.medium
+
+  const handleReveal = useCallback(
+    (tier: Exclude<StruggleTier, "approach">) => {
+      reveal(slug, tier)
+      const penalty = tier === "nudge" ? "small" : tier === "hint" ? "medium" : "large"
+      toast.message(`${tier[0].toUpperCase()}${tier.slice(1)} revealed`, {
+        description: `${penalty} penalty — this solve no longer counts as unaided.`,
+      })
+    },
+    [reveal, slug],
+  )
 
   const toggleFullscreen = useCallback(() => {
     const element = containerRef.current
@@ -520,11 +510,16 @@ export function SolveWorkbench({
           </TabsContent>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3">
-          <GateBadge label="Nudge" unlocked={nudgeUnlocked} remainingSeconds={nudgeRemaining} />
-          <GateBadge label="Hint" unlocked={false} />
-          <GateBadge label="Solution" unlocked={false} />
-        </div>
+        <StruggleGates
+          difficulty={problem.difficulty}
+          elapsedSeconds={elapsed}
+          runAttempts={struggle?.runAttempts ?? 0}
+          failedRuns={struggle?.failedRuns ?? 0}
+          budgetMinutes={budgetMinutes}
+          revealedTier={struggle?.revealedTier ?? null}
+          pattern={pattern}
+          onReveal={handleReveal}
+        />
       </Tabs>
     </div>
   )

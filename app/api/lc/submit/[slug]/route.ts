@@ -13,7 +13,12 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params
-  let body: { code?: string; durationSeconds?: number }
+  let body: {
+    code?: string
+    durationSeconds?: number
+    unaided?: boolean
+    hintLevel?: "nudge" | "hint" | "solution" | null
+  }
   try {
     body = await request.json()
   } catch {
@@ -21,6 +26,10 @@ export async function POST(
   }
   const code = body.code
   const durationSeconds = Math.max(0, Math.round(body.durationSeconds ?? 0))
+  const unaided = body.unaided !== false
+  const hintLevel = body.hintLevel ?? null
+  const hintCounts: Record<string, number> = { nudge: 1, hint: 2, solution: 3 }
+  const hintsUsed = hintLevel ? hintCounts[hintLevel] ?? 0 : 0
   if (!code?.trim()) {
     return NextResponse.json({ error: "EMPTY_CODE" }, { status: 400 })
   }
@@ -51,7 +60,9 @@ export async function POST(
         runtime_pct: verdict.runtimePercentile,
         mem_pct: verdict.memoryPercentile,
         duration_s: durationSeconds,
-        unaided: true,
+        hints_used: hintsUsed,
+        hint_level: hintLevel,
+        unaided,
       })
     }
 

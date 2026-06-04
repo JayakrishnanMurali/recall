@@ -29,6 +29,16 @@ export default async function SolvePage({
     <SolveWorkbench
       problem={problem}
       patternName={pattern?.name ?? null}
+      pattern={
+        pattern
+          ? {
+              name: pattern.name,
+              trigger: pattern.trigger,
+              lessonMarkdown: pattern.lessonMarkdown,
+              templateCode: pattern.templateCode,
+            }
+          : null
+      }
       starterCode={STARTER_CODE}
     />
   )

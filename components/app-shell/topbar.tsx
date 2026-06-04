@@ -3,14 +3,18 @@
 import { Flame } from "lucide-react"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
-import { seedHeaderSummary } from "@/lib/seed/session"
+import { useTodaySession } from "@/lib/hooks/use-today-session"
 
 /**
  * App topbar (PRD §11): sidebar trigger + the two trust pills (streak,
- * unaided %). Sticky so content scrolls beneath it without layout shift.
+ * unaided %), fed live from today's session. Sticky so content scrolls beneath
+ * it without layout shift.
  */
 export function Topbar() {
-  const { streak, unaidedPercent } = seedHeaderSummary
+  const { data } = useTodaySession()
+  const streak = data?.streak ?? 0
+  const unaidedPercent = data?.unaidedPercent ?? 100
+
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background/80 px-4 backdrop-blur-sm">
       <SidebarTrigger className="-ml-1" />
