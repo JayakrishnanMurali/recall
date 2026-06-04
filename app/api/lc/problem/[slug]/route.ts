@@ -33,6 +33,9 @@ export async function GET(
       contentHtml: problem.content,
       exampleTestcases: problem.exampleTestcases,
       sampleTestCase: problem.sampleTestCase,
+      // Expected answers parsed from the "Output:" lines in the examples, so the
+      // local Run can show pass/fail (LeetCode's API omits these otherwise).
+      expectedOutputs: extractExpectedOutputs(problem.content),
       hints: problem.hints ?? [],
       topicTags: (problem.topicTags ?? []).map((tag) => ({
         name: tag.name,
@@ -60,4 +63,28 @@ export async function GET(
     console.error("problem fetch failed", error)
     return NextResponse.json({ error: "FETCH_FAILED" }, { status: 502 })
   }
+}
+
+/**
+ * Pull the `Output: …` values out of a problem's example blocks, in order, so
+ * they line up 1:1 with the parsed sample inputs. Heuristic — some problems
+ * (multiple valid answers, custom equality) won't match exactly; Submit stays
+ * authoritative.
+ */
+function extractExpectedOutputs(contentHtml: string | null): string[] {
+  if (!contentHtml) return []
+  const text = contentHtml
+    .replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+  const outputs: string[] = []
+  const matcher = /Output:\s*([^\n]+)/gi
+  let match: RegExpExecArray | null
+  while ((match = matcher.exec(text)) !== null) {
+    outputs.push(match[1].trim())
+  }
+  return outputs
 }

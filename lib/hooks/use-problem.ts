@@ -12,6 +12,7 @@ export interface ProblemMeta {
   contentHtml: string
   exampleTestcases: string
   sampleTestCase: string
+  expectedOutputs: string[]
   hints: string[]
   topicTags: { name: string; slug: string }[]
   starterCode: string | null
