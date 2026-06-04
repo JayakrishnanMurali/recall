@@ -39,7 +39,13 @@ export function reviewCard(
   const scheduler = fsrs(
     generatorParameters({ request_retention: targetRetention, enable_fuzz: true }),
   )
-  const card: Card = existingState ? (existingState as Card) : createEmptyCard(now)
+  // Treat null / empty-object state as a brand-new card (seeded flashcard cards
+  // start with fsrs_state = {}).
+  const hasState =
+    existingState !== null &&
+    typeof existingState === "object" &&
+    "due" in (existingState as Record<string, unknown>)
+  const card: Card = hasState ? (existingState as Card) : createEmptyCard(now)
   const { card: next } = scheduler.next(card, now, gradeToRating[grade])
   const dueDate = new Date(next.due)
   const intervalDays = Math.max(
