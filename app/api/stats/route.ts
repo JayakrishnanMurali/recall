@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
-
-const gradeNum: Record<string, number> = { Again: 1, Hard: 2, Good: 3, Easy: 4 }
+import { computeMastery } from "@/lib/stats/mastery"
 
 /**
  * GET /api/stats — the dashboard aggregates (PRD §11). Computes an honest
@@ -14,74 +13,17 @@ export async function GET(request: Request) {
   const activeSheetSlug =
     new URL(request.url).searchParams.get("sheet") ?? "neetcode-150"
 
-  const [{ data: patterns }, { data: problems }, { data: attempts }, { data: cards }] =
-    await Promise.all([
-      supabase.from("patterns").select("id, name"),
-      supabase.from("problems").select("id, primary_pattern_id"),
-      supabase.from("attempts").select("problem_id, verdict, unaided, created_at"),
-      supabase
-        .from("cards")
-        .select("ref_id, ref_type, last_grade, due_at")
-        .eq("ref_type", "problem"),
-    ])
-
-  const patternOfProblem = new Map(
-    (problems ?? []).map((p) => [p.id, p.primary_pattern_id]),
-  )
-  const accepted = (attempts ?? []).filter((a) => a.verdict === "Accepted")
-
-  // Unaided %.
-  const unaidedPercent =
-    accepted.length === 0
-      ? 100
-      : Math.round(
-          (accepted.filter((a) => a.unaided).length / accepted.length) * 100,
-        )
-
-  // Solved problems (distinct).
-  const solvedProblemIds = new Set(accepted.map((a) => a.problem_id))
-
-  // Per-pattern aggregation.
-  const lastGradeByProblem = new Map(
-    (cards ?? []).map((c) => [c.ref_id as string, c.last_grade as string | null]),
-  )
-  const patternMastery = (patterns ?? []).map((pattern) => {
-    const problemsInPattern = (problems ?? []).filter(
-      (p) => p.primary_pattern_id === pattern.id,
-    )
-    const solved = problemsInPattern.filter((p) => solvedProblemIds.has(p.id))
-    const acceptedInPattern = accepted.filter(
-      (a) => patternOfProblem.get(a.problem_id) === pattern.id,
-    )
-    const grades = problemsInPattern
-      .map((p) => lastGradeByProblem.get(p.id))
-      .filter((g): g is string => Boolean(g))
-      .map((g) => gradeNum[g] ?? 0)
-    const avgGrade =
-      grades.length > 0 ? grades.reduce((a, b) => a + b, 0) / grades.length : 0
-    const unaidedRate =
-      acceptedInPattern.length > 0
-        ? acceptedInPattern.filter((a) => a.unaided).length / acceptedInPattern.length
-        : 0
-    const solvedScore = Math.min(1, solved.length / 5) * 100
-    const gradeScore = (avgGrade / 4) * 100
-    const unaidedScore = unaidedRate * 100
-    const mastery =
-      solved.length === 0
-        ? 0
-        : Math.round(0.4 * solvedScore + 0.3 * gradeScore + 0.3 * unaidedScore)
-    return {
-      pattern: pattern.name,
-      mastery,
-      solved: solved.length,
-      ready: mastery >= 80 && solved.length >= 5,
-    }
-  })
-
-  const avgMastery =
-    patternMastery.length > 0
-      ? patternMastery.reduce((sum, p) => sum + p.mastery, 0) / patternMastery.length
-      : 0
+  const { patterns, solvedProblemIds, unaidedPercent, avgMastery } =
+    await computeMastery(supabase)
+  const { data: attempts } = await supabase
+    .from("attempts")
+    .select("created_at")
+  const patternMastery = patterns.map((p) => ({
+    pattern: p.name,
+    mastery: p.mastery,
+    solved: p.solved,
+    ready: p.ready,
+  }))
 
   // Active sheet coverage.
   const { data: sheet } = await supabase
