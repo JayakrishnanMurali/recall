@@ -1,54 +1,86 @@
 /**
- * Generates idempotent seed SQL from the authored seed modules. Emits to
- * stdout so it can be applied via the Supabase MCP / psql:
- *   node_modules/.bin/tsx scripts/seed.ts > /tmp/seed.sql
- * Upserts on natural keys (slug / lc_slug), so re-running is safe.
+ * Seeds Supabase from the authored seed modules (patterns, problems, sheets).
+ * Idempotent — upserts on natural keys. Run with:
+ *   node_modules/.bin/tsx scripts/seed.ts
  */
+import ws from "ws"
+import { createClient } from "@supabase/supabase-js"
 import { seedPatterns } from "../lib/seed/patterns"
 import { seedProblems, seedSheets } from "../lib/seed/sheets"
 
-/** SQL string literal with single quotes escaped (newlines are literal-safe). */
-const q = (value: string) => `'${value.replace(/'/g, "''")}'`
-const arr = (values: string[]) => `ARRAY[${values.map(q).join(", ")}]::text[]`
+process.loadEnvFile(".env.local")
+// Node 20 has no global WebSocket, which supabase-js's realtime client needs.
+;(globalThis as { WebSocket?: unknown }).WebSocket ??= ws
 
-const lines: string[] = []
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!,
+  { auth: { persistSession: false } },
+)
 
-lines.push("-- patterns")
-for (const p of seedPatterns) {
-  lines.push(
-    `insert into patterns (name, slug, lesson_md, template_code, trigger, time_cx, space_cx) values (` +
-      `${q(p.name)}, ${q(p.slug)}, ${q(p.lessonMarkdown)}, ${q(p.templateCode)}, ${q(p.trigger)}, ${q(p.complexity.time)}, ${q(p.complexity.space)})` +
-      ` on conflict (slug) do update set name = excluded.name, lesson_md = excluded.lesson_md, template_code = excluded.template_code, trigger = excluded.trigger, time_cx = excluded.time_cx, space_cx = excluded.space_cx;`,
+async function main() {
+  const { error: patternError } = await supabase.from("patterns").upsert(
+    seedPatterns.map((pattern) => ({
+      name: pattern.name,
+      slug: pattern.slug,
+      lesson_md: pattern.lessonMarkdown,
+      template_code: pattern.templateCode,
+      trigger: pattern.trigger,
+      time_cx: pattern.complexity.time,
+      space_cx: pattern.complexity.space,
+    })),
+    { onConflict: "slug" },
   )
-}
+  if (patternError) throw patternError
+  const { data: patternRows } = await supabase.from("patterns").select("id, slug")
+  const patternIdBySlug = new Map((patternRows ?? []).map((r) => [r.slug, r.id]))
+  console.log(`patterns: ${patternRows?.length}`)
 
-lines.push("-- problems")
-for (const p of seedProblems) {
-  const patternRef = `(select id from patterns where slug = ${q(p.primaryPatternSlug)})`
-  lines.push(
-    `insert into problems (lc_slug, lc_question_id, title, difficulty, primary_pattern_id, topic_tags) values (` +
-      `${q(p.lcSlug)}, ${p.lcQuestionId ? q(p.lcQuestionId) : "null"}, ${q(p.title)}, ${q(p.difficulty)}::difficulty, ${patternRef}, ${arr(p.topicTags)})` +
-      ` on conflict (lc_slug) do update set title = excluded.title, difficulty = excluded.difficulty, primary_pattern_id = excluded.primary_pattern_id, topic_tags = excluded.topic_tags;`,
+  const { error: problemError } = await supabase.from("problems").upsert(
+    seedProblems.map((problem) => ({
+      lc_slug: problem.lcSlug,
+      lc_question_id: problem.lcQuestionId ?? null,
+      title: problem.title,
+      difficulty: problem.difficulty,
+      primary_pattern_id: patternIdBySlug.get(problem.primaryPatternSlug) ?? null,
+      topic_tags: problem.topicTags,
+    })),
+    { onConflict: "lc_slug" },
   )
-}
+  if (problemError) throw problemError
+  const { data: problemRows } = await supabase.from("problems").select("id, lc_slug")
+  const problemIdBySlug = new Map((problemRows ?? []).map((r) => [r.lc_slug, r.id]))
+  console.log(`problems: ${problemRows?.length}`)
 
-lines.push("-- sheets")
-for (const s of seedSheets) {
-  lines.push(
-    `insert into sheets (name, slug) values (${q(s.name)}, ${q(s.slug)})` +
-      ` on conflict (slug) do update set name = excluded.name;`,
-  )
-}
-
-lines.push("-- sheet membership")
-for (const s of seedSheets) {
-  s.problemSlugs.forEach((slug, position) => {
-    lines.push(
-      `insert into sheet_problems (sheet_id, problem_id, position) values (` +
-        `(select id from sheets where slug = ${q(s.slug)}), (select id from problems where lc_slug = ${q(slug)}), ${position})` +
-        ` on conflict (sheet_id, problem_id) do update set position = excluded.position;`,
+  const { error: sheetError } = await supabase
+    .from("sheets")
+    .upsert(
+      seedSheets.map((sheet) => ({ name: sheet.name, slug: sheet.slug })),
+      { onConflict: "slug" },
     )
-  })
+  if (sheetError) throw sheetError
+  const { data: sheetRows } = await supabase.from("sheets").select("id, slug")
+  const sheetIdBySlug = new Map((sheetRows ?? []).map((r) => [r.slug, r.id]))
+  console.log(`sheets: ${sheetRows?.length}`)
+
+  const membership = seedSheets.flatMap((sheet) =>
+    sheet.problemSlugs
+      .map((slug, position) => ({
+        sheet_id: sheetIdBySlug.get(sheet.slug)!,
+        problem_id: problemIdBySlug.get(slug)!,
+        position,
+      }))
+      .filter((row) => row.sheet_id && row.problem_id),
+  )
+  const { error: membershipError } = await supabase
+    .from("sheet_problems")
+    .upsert(membership, { onConflict: "sheet_id,problem_id" })
+  if (membershipError) throw membershipError
+  console.log(`sheet_problems: ${membership.length}`)
+  console.log("✓ seed complete")
 }
 
-console.log(lines.join("\n"))
+main().catch((error) => {
+  console.error("seed failed:", error)
+  process.exit(1)
+})

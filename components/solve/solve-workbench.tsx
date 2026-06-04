@@ -12,6 +12,7 @@ import {
   Play,
   Send,
   Timer,
+  Focus,
   X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -46,6 +47,7 @@ import {
 } from "@/lib/stores/settings-store"
 import { useStruggleStore } from "@/lib/stores/struggle-store"
 import { useAuthStore } from "@/lib/stores/auth-store"
+import { useZenStore } from "@/lib/stores/zen-store"
 import { useProblem } from "@/lib/hooks/use-problem"
 import { runInSandbox, type RunOutcome } from "@/lib/run/sandbox"
 import { apiFetch, SessionExpiredError } from "@/lib/api"
@@ -455,6 +457,30 @@ export function SolveWorkbench({
     return () => document.removeEventListener("fullscreenchange", onChange)
   }, [])
 
+  // Z toggles zen mode — but never while typing in the editor / an input.
+  const toggleZen = useZenStore((state) => state.toggle)
+  const zen = useZenStore((state) => state.zen)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "z" && event.key !== "Z") return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      const el = document.activeElement
+      const editable =
+        el instanceof HTMLInputElement ||
+        el instanceof HTMLTextAreaElement ||
+        (el as HTMLElement | null)?.isContentEditable ||
+        el?.closest(".monaco-editor")
+      if (editable) return
+      event.preventDefault()
+      toggleZen()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [toggleZen])
+
+  // Leaving the page should never strand the app in zen.
+  useEffect(() => () => useZenStore.getState().set(false), [])
+
   const problemPanel = (
     <div className="flex h-full flex-col">
       <div className="border-b border-border px-5 py-4">
@@ -608,7 +634,10 @@ export function SolveWorkbench({
     <>
     <div
       ref={containerRef}
-      className="flex h-[calc(100svh-3.5rem)] flex-col bg-background data-[fullscreen=true]:h-screen"
+      className={cn(
+        "flex flex-col bg-background data-[fullscreen=true]:h-screen",
+        zen ? "h-svh" : "h-[calc(100svh-3.5rem)]",
+      )}
       data-fullscreen={isFullscreen}
     >
       <div className="flex items-center gap-2 border-b border-border px-4 py-2">
@@ -656,6 +685,19 @@ export function SolveWorkbench({
             </Button>
           </TooltipTrigger>
           <TooltipContent>Swap sides</TooltipContent>
+        </Tooltip>
+
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              size="icon"
+              variant={zen ? "secondary" : "ghost"}
+              onClick={toggleZen}
+            >
+              <Focus className="size-4" aria-hidden />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Zen mode · Z</TooltipContent>
         </Tooltip>
 
         <Tooltip>

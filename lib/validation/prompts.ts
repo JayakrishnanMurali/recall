@@ -63,6 +63,23 @@ ${input.code}
   "actual_time": "O(...)", "actual_space": "O(...)" }`
 }
 
+export function buildTemplatePrompt(input: {
+  patternName: string
+  code: string
+}): string {
+  return `# ROLE
+You are a strict interview coach checking muscle memory. The candidate is writing
+the **${input.patternName}** pattern's canonical template/skeleton FROM MEMORY.
+Judge whether their skeleton is structurally correct and complete for this pattern.
+DO NOT rewrite it — only say WHAT structural piece is missing or wrong.
+
+# CANDIDATE'S BLIND ATTEMPT
+${input.code || "(empty)"}
+
+# OUTPUT — return ONLY this JSON, nothing else
+{ "sound": true|false, "gap": "one sentence: the missing/wrong piece, or empty if correct" }`
+}
+
 /** Tolerantly parse the first JSON object out of a pasted LLM reply. */
 export function parseVerdictJson<T>(raw: string): T | null {
   const match = raw.match(/\{[\s\S]*\}/)

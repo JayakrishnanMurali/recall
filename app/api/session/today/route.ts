@@ -79,6 +79,40 @@ export async function GET(request: Request) {
     }
   }
 
+  // Reconcile flashcards: a due flashcard whose card has been pushed into the
+  // future was reviewed today → mark solved.
+  const pendingFlashIds = items
+    .filter((item) => item.flashcardId && !isResolved(item))
+    .map((item) => item.flashcardId as string)
+  if (pendingFlashIds.length) {
+    const { data: flashCards } = await supabase
+      .from("cards")
+      .select("ref_id, due_at")
+      .eq("ref_type", "flashcard")
+      .in("ref_id", pendingFlashIds)
+    const reviewed = new Set(
+      (flashCards ?? [])
+        .filter((c) => c.due_at && new Date(c.due_at).getTime() > Date.now())
+        .map((c) => c.ref_id),
+    )
+    if (reviewed.size) {
+      items = items.map((item) =>
+        item.flashcardId && reviewed.has(item.flashcardId) && !isResolved(item)
+          ? { ...item, status: "solved" as const }
+          : item,
+      )
+      const allResolved = items.every(isResolved)
+      await supabase
+        .from("sessions")
+        .update({
+          items,
+          completed_count: items.filter((i) => i.status === "solved").length,
+          status: allResolved ? "complete" : "active",
+        })
+        .eq("date", today)
+    }
+  }
+
   // Enrich with display fields.
   const ids = items.map((item) => item.problemId).filter(Boolean) as string[]
   const { data: problems } = ids.length
@@ -93,7 +127,7 @@ export async function GET(request: Request) {
     const pattern = problem?.patterns as unknown as { name: string } | null
     return {
       ...item,
-      title: problem?.title ?? item.problemSlug ?? "Unknown",
+      title: problem?.title ?? item.flashcardFront ?? item.problemSlug ?? "Unknown",
       difficulty: problem?.difficulty ?? null,
       patternName: pattern?.name ?? null,
     }

@@ -545,6 +545,166 @@ export const seedPatterns: Pattern[] = [
       "JS bitwise ops coerce to 32-bit signed ints — watch large values.",
     ],
   },
+  {
+    id: "p-binary-tree",
+    name: "Binary Tree",
+    slug: "binary-tree",
+    trigger:
+      "Tree traversal, depth/height, BST validation, ancestors, path sums — recurse on left/right.",
+    complexity: { time: "O(n)", space: "O(h)" },
+    mastery: 0,
+    problemsSolved: 0,
+    lessonMarkdown:
+      "Most tree problems are a recursion: do something with the node, recurse left and right, combine. Decide what each call returns and what it does on the way down vs up. BSTs add the ordering invariant (left < node < right) which lets you prune.",
+    templateCode: `function dfs(node) {
+  if (!node) return 0 // base case
+  const left = dfs(node.left)
+  const right = dfs(node.right)
+  // combine results on the way up
+  return Math.max(left, right) + 1
+}`,
+    pitfalls: [
+      "Missing the null base case.",
+      "For BSTs, validating against the parent only instead of a (min, max) range.",
+    ],
+  },
+  {
+    id: "p-linked-list",
+    name: "Linked List",
+    slug: "linked-list",
+    trigger:
+      "Reverse, merge, reorder, or remove nodes; pointer surgery with a dummy head.",
+    complexity: { time: "O(n)", space: "O(1)" },
+    mastery: 0,
+    problemsSolved: 0,
+    lessonMarkdown:
+      "Use a dummy head node to avoid special-casing the first element, and keep `prev`/`curr` pointers. Most manipulations are about carefully rewiring `next` pointers in the right order so you don't lose the rest of the list.",
+    templateCode: `function reverseList(head) {
+  let prev = null
+  let curr = head
+  while (curr) {
+    const next = curr.next
+    curr.next = prev
+    prev = curr
+    curr = next
+  }
+  return prev
+}`,
+    pitfalls: [
+      "Losing the rest of the list by overwriting next before saving it.",
+      "Forgetting the dummy head and special-casing the first node.",
+    ],
+  },
+  {
+    id: "p-stack",
+    name: "Stack",
+    slug: "stack",
+    trigger:
+      "Matching pairs, undo/most-recent semantics, expression evaluation, nested structures.",
+    complexity: { time: "O(n)", space: "O(n)" },
+    mastery: 0,
+    problemsSolved: 0,
+    lessonMarkdown:
+      "A LIFO stack tracks the most-recent-unresolved thing — perfect for matching brackets, evaluating RPN, or supporting an auxiliary min. Push on open/operand, pop on close/operator.",
+    templateCode: `function isValid(s) {
+  const pairs = { ")": "(", "]": "[", "}": "{" }
+  const stack = []
+  for (const ch of s) {
+    if (ch in pairs) {
+      if (stack.pop() !== pairs[ch]) return false
+    } else {
+      stack.push(ch)
+    }
+  }
+  return stack.length === 0
+}`,
+    pitfalls: [
+      "Forgetting to check the stack is non-empty before popping.",
+      "Not verifying the stack is empty at the end.",
+    ],
+  },
+  {
+    id: "p-heap",
+    name: "Heap / Priority Queue",
+    slug: "heap",
+    trigger:
+      "Repeatedly need the min/max, merge k sorted streams, schedule by priority, running median.",
+    complexity: { time: "O(n log n)", space: "O(n)" },
+    mastery: 0,
+    problemsSolved: 0,
+    lessonMarkdown:
+      "A heap gives O(log n) insert and O(1) peek of the extreme element — ideal when you keep asking for the current best. Two heaps (a max-heap + min-heap) maintain a running median.",
+    templateCode: `function lastStoneWeight(stones) {
+  const heap = new MaxHeap(stones)
+  while (heap.size() > 1) {
+    const a = heap.pop()
+    const b = heap.pop()
+    if (a !== b) heap.push(a - b)
+  }
+  return heap.size() ? heap.peek() : 0
+}`,
+    pitfalls: [
+      "Reaching for a heap when a single pass / bucket sort would do.",
+      "Forgetting JS has no built-in heap — you must implement or import one.",
+    ],
+  },
+  {
+    id: "p-advanced-graphs",
+    name: "Advanced Graphs",
+    slug: "advanced-graphs",
+    trigger:
+      "Weighted shortest path (Dijkstra), minimum spanning tree (Prim/Kruskal), Eulerian path.",
+    complexity: { time: "O(E log V)", space: "O(V + E)" },
+    mastery: 0,
+    problemsSolved: 0,
+    lessonMarkdown:
+      "When edges have weights, plain BFS no longer gives shortest paths — use Dijkstra (a min-heap of (dist, node)) for non-negative weights, or Prim/Kruskal for an MST. The heap is what makes these efficient.",
+    templateCode: `function dijkstra(start, adj) {
+  const dist = new Map([[start, 0]])
+  const heap = new MinHeap([[0, start]]) // [distance, node]
+  while (heap.size()) {
+    const [d, node] = heap.pop()
+    if (d > (dist.get(node) ?? Infinity)) continue
+    for (const [next, weight] of adj.get(node) ?? []) {
+      const nd = d + weight
+      if (nd < (dist.get(next) ?? Infinity)) {
+        dist.set(next, nd)
+        heap.push([nd, next])
+      }
+    }
+  }
+  return dist
+}`,
+    pitfalls: [
+      "Using BFS on a weighted graph and getting wrong shortest paths.",
+      "Not skipping stale heap entries (d > dist[node]).",
+    ],
+  },
+  {
+    id: "p-math-geometry",
+    name: "Math & Geometry",
+    slug: "math-geometry",
+    trigger:
+      "Matrix rotation/spiral traversal, number theory, coordinate geometry, overflow-safe arithmetic.",
+    complexity: { time: "varies", space: "O(1)–O(n)" },
+    mastery: 0,
+    problemsSolved: 0,
+    lessonMarkdown:
+      "These reward spotting the pattern: rotate a matrix as transpose + reverse, walk a spiral with shrinking bounds, detect cycles with Floyd. Mind integer overflow and off-by-one on bounds.",
+    templateCode: `function rotate(matrix) {
+  const n = matrix.length
+  // transpose
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++)
+      [matrix[i][j], matrix[j][i]] = [matrix[j][i], matrix[i][j]]
+  // reverse each row
+  for (const row of matrix) row.reverse()
+}`,
+    pitfalls: [
+      "Off-by-one on the spiral / layer bounds.",
+      "Integer overflow in languages without BigInt (less an issue in JS).",
+    ],
+  },
 ]
 
 export function getPatternBySlug(slug: string): Pattern | undefined {

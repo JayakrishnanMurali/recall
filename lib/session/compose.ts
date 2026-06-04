@@ -16,6 +16,8 @@ export interface ComposedItem {
   status: SessionItemStatus
   problemId: string | null
   problemSlug: string | null
+  flashcardId?: string | null
+  flashcardFront?: string | null
   note: string
 }
 
@@ -143,11 +145,24 @@ export async function composeSession(
   }
   const requeued = sheetProblems.filter((problem) => skippedSlugs.has(problem.slug))
 
-  // ── Assemble, respecting size + dedup ──
+  // Due flashcards are interleaved into the same session (PRD §03/§06). Reserve
+  // ~15% of the slots for them when any are due.
+  const { data: dueFlashCards } = await supabase
+    .from("cards")
+    .select("ref_id, due_at")
+    .eq("ref_type", "flashcard")
+    .lte("due_at", new Date().toISOString())
+    .order("due_at", { ascending: true })
+  const flashTarget = (dueFlashCards ?? []).length
+    ? Math.min((dueFlashCards ?? []).length, Math.max(1, Math.round(size * 0.15)))
+    : 0
+  const problemSlots = Math.max(1, size - flashTarget)
+
+  // ── Assemble problems, respecting the problem slots + dedup ──
   const chosen: ComposedItem[] = []
   const used = new Set<string>()
   const add = (problem: SheetProblem, reason: SessionReason, note: string) => {
-    if (chosen.length >= size || used.has(problem.id)) return
+    if (chosen.length >= problemSlots || used.has(problem.id)) return
     used.add(problem.id)
     chosen.push({
       id: randomUUID(),
@@ -166,23 +181,48 @@ export async function composeSession(
   ) => {
     let added = 0
     for (const problem of list) {
-      if (added >= max || chosen.length >= size) break
+      if (added >= max || chosen.length >= problemSlots) break
       const before = chosen.length
       add(problem, reason, note(problem))
       if (chosen.length > before) added++
     }
   }
 
-  const dueTarget = Math.round((size * options.ratio[0]) / 100)
-  const weakTarget = Math.round((size * options.ratio[2]) / 100)
+  const dueTarget = Math.round((problemSlots * options.ratio[0]) / 100)
+  const weakTarget = Math.round((problemSlots * options.ratio[2]) / 100)
 
-  addMany(requeued, "weak", size, () => "requeued — skipped earlier")
+  addMany(requeued, "weak", problemSlots, () => "requeued — skipped earlier")
   addMany(dueProblems, "review", dueTarget, () => "due for review")
   addMany(weakProblems, "weak", weakTarget, (p) => `weak · ${p.patternName}`)
-  addMany(newProblems, "new", size, (p) => `interleaved · ${p.patternName}`)
+  addMany(newProblems, "new", problemSlots, (p) => `interleaved · ${p.patternName}`)
   // Backfill any shortfall (e.g. nothing due on day one).
-  addMany(dueProblems, "review", size, () => "due for review")
-  addMany(newProblems, "new", size, (p) => `interleaved · ${p.patternName}`)
+  addMany(dueProblems, "review", problemSlots, () => "due for review")
+  addMany(newProblems, "new", problemSlots, (p) => `interleaved · ${p.patternName}`)
+
+  // Append due flashcards as interleaved session items.
+  if (flashTarget > 0) {
+    const flashIds = (dueFlashCards ?? []).slice(0, flashTarget).map((c) => c.ref_id)
+    const { data: flashRows } = await supabase
+      .from("flashcards")
+      .select("id, front, type, patterns(name)")
+      .in("id", flashIds)
+    const flashById = new Map((flashRows ?? []).map((f) => [f.id, f]))
+    for (const cardRow of (dueFlashCards ?? []).slice(0, flashTarget)) {
+      const flashcard = flashById.get(cardRow.ref_id)
+      if (!flashcard) continue
+      const pattern = flashcard.patterns as unknown as { name: string } | null
+      chosen.push({
+        id: randomUUID(),
+        reason: "flashcard",
+        status: "pending",
+        problemId: null,
+        problemSlug: null,
+        flashcardId: flashcard.id,
+        flashcardFront: flashcard.front,
+        note: `${flashcard.type} · ${pattern?.name ?? "flashcard"}`,
+      })
+    }
+  }
 
   return chosen
 }
