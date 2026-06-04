@@ -1,0 +1,29 @@
+"use client"
+
+import { Flame } from "lucide-react"
+import { SidebarTrigger } from "@/components/ui/sidebar"
+import { Separator } from "@/components/ui/separator"
+import { seedHeaderSummary } from "@/lib/seed/session"
+
+/**
+ * App topbar (PRD §11): sidebar trigger + the two trust pills (streak,
+ * unaided %). Sticky so content scrolls beneath it without layout shift.
+ */
+export function Topbar() {
+  const { streak, unaidedPercent } = seedHeaderSummary
+  return (
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background/80 px-4 backdrop-blur-sm">
+      <SidebarTrigger className="-ml-1" />
+      <Separator orientation="vertical" className="h-5" />
+      <div className="ml-auto flex items-center gap-2">
+        <span className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 font-mono text-xs">
+          <Flame className="size-3.5 text-primary" aria-hidden />
+          <span className="font-medium text-foreground">{streak}</span>
+        </span>
+        <span className="rounded-full border border-border bg-card px-3 py-1 font-mono text-xs text-muted-foreground">
+          unaided <span className="font-medium text-foreground">{unaidedPercent}%</span>
+        </span>
+      </div>
+    </header>
+  )
+}
