@@ -36,6 +36,7 @@ import {
 import { CodeEditor } from "./code-editor"
 import { CaptureDialog } from "./capture-dialog"
 import { StruggleGates, type GatePattern } from "./struggle-gates"
+import { ValidationPanel } from "./validation-panel"
 import type { StruggleTier } from "@/lib/types"
 import type { RecallGradeLabel } from "@/lib/fsrs/scheduler"
 import { useEditorStore } from "@/lib/stores/editor-store"
@@ -300,8 +301,9 @@ export function SolveWorkbench({
   const struggle = useStruggleStore((state) => state.byProblem[slug])
   const markExpired = useAuthStore((state) => state.markExpired)
   const [captureOpen, setCaptureOpen] = useState(false)
+  const [hadConceptualMiss, setHadConceptualMiss] = useState(false)
 
-  const suggestedGrade: RecallGradeLabel =
+  const baseSuggestedGrade: RecallGradeLabel =
     struggle?.revealedTier === "solution"
       ? "Again"
       : struggle?.revealedTier === "hint"
@@ -309,6 +311,9 @@ export function SolveWorkbench({
         : (struggle?.failedRuns ?? 0) > 2
           ? "Hard"
           : "Good"
+  // A wrong approach/complexity means you understood it less than an AC implies.
+  const suggestedGrade: RecallGradeLabel =
+    hadConceptualMiss && baseSuggestedGrade === "Good" ? "Hard" : baseSuggestedGrade
   const [running, setRunning] = useState(false)
   const [lcRunning, setLcRunning] = useState(false)
   const [runSource, setRunSource] = useState<"local" | "leetcode">("local")
@@ -489,18 +494,14 @@ export function SolveWorkbench({
             )}
           </TabsContent>
           <TabsContent value="approach" className="mt-0">
-            <div className="rounded-lg border border-border bg-elevated p-4">
-              <p className="mb-2 text-xs text-muted-foreground">
-                Write your plan + invariant before coding (zero penalty, encouraged).
-              </p>
-              <textarea
-                className="h-32 w-full resize-none rounded-md border border-border bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                placeholder="My approach… / Invariant…"
-              />
-              <Button size="sm" variant="outline" className="mt-3" disabled>
-                Copy validation prompt
-              </Button>
-            </div>
+            <ValidationPanel
+              slug={slug}
+              title={problem.title}
+              difficulty={problem.difficulty}
+              descriptionHtml={liveProblem?.contentHtml}
+              code={code}
+              onConceptualMiss={() => setHadConceptualMiss(true)}
+            />
           </TabsContent>
           <TabsContent value="note" className="mt-0 text-muted-foreground">
             Recall note + old solution diff appear here on review.
