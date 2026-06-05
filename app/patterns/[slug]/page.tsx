@@ -143,7 +143,7 @@ export default async function PatternDetailPage({
             </ul>
           ) : (
             <p className="text-sm text-muted-foreground">
-              No mistakes logged for this pattern yet — they accumulate as you solve.
+              No mistakes logged for this pattern yet. They accumulate as you solve.
             </p>
           )}
         </div>

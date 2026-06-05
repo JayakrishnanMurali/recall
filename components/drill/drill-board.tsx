@@ -46,7 +46,7 @@ export function DrillBoard({ patterns }: { patterns: DrillPattern[] }) {
       await navigator.clipboard.writeText(
         buildTemplatePrompt({ patternName: pattern.name, code }),
       )
-      toast.success(`Prompt copied — paste into ${llm} to grade your skeleton.`)
+      toast.success(`Prompt copied. Paste into ${llm} to grade your skeleton.`)
     } catch {
       toast.error("Couldn't access the clipboard.")
     }
@@ -59,8 +59,8 @@ export function DrillBoard({ patterns }: { patterns: DrillPattern[] }) {
       return
     }
     setVerdict(parsed)
-    if (parsed.sound) toast.success("Skeleton correct — muscle memory intact.")
-    else toast.error("Gap in the skeleton — drill it again.")
+    if (parsed.sound) toast.success("Skeleton correct. Muscle memory intact.")
+    else toast.error("Gap in the skeleton. Drill it again.")
   }
 
   function reset(nextSlug: string) {

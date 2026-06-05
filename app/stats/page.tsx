@@ -69,7 +69,7 @@ export default function StatsPage() {
   return (
     <PageContainer
       title="Stats"
-      description="Your honest readiness — with unaided % so it can't be inflated by peeking."
+      description="Your honest readiness, with unaided % so it can't be inflated by peeking."
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Readiness" value={`${data?.readiness ?? 0}`} sub="/ 100" accent />

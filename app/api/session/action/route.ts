@@ -45,7 +45,7 @@ export async function POST(request: Request) {
         problem_id: target.problemId,
         class: "concept",
         tag: "knowledge-gap",
-        detail: "Skipped in daily session — didn't know the approach.",
+        detail: "Skipped in the daily session; didn't know the approach.",
       })
     }
   } else {

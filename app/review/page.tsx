@@ -72,7 +72,7 @@ export default function ReviewPage() {
   return (
     <PageContainer
       title="Review"
-      description="Active recall — the card opens blank. Retrieve from memory before revealing."
+      description="Active recall. The card opens blank; retrieve from memory before revealing."
       actions={
         items.length > 0 && !done ? (
           <span className="font-mono text-sm text-muted-foreground">
@@ -87,7 +87,7 @@ export default function ReviewPage() {
             <Sparkles className="size-6 text-primary" aria-hidden />
             <p className="text-sm">
               {reviewedCount > 0
-                ? `Caught up — ${reviewedCount} card${reviewedCount === 1 ? "" : "s"} reviewed.`
+                ? `Caught up. ${reviewedCount} card${reviewedCount === 1 ? "" : "s"} reviewed.`
                 : "No flashcards due right now."}
             </p>
             <p className="text-xs text-muted-foreground">

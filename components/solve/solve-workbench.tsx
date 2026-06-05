@@ -205,7 +205,7 @@ function renderVerdict(verdict: SubmitVerdict | null, submitting: boolean) {
   if (!verdict)
     return (
       <p className="text-muted-foreground">
-        Submit sends your code to LeetCode — the authoritative verdict.
+        Submit sends your code to LeetCode for the authoritative verdict.
       </p>
     )
   return (
@@ -374,7 +374,7 @@ export function SolveWorkbench({
         if (error instanceof SessionExpiredError) {
           markExpired(() => void doLcRun())
         } else {
-          toast.error("LeetCode run failed — try again.")
+          toast.error("LeetCode run failed. Try again.")
         }
       } finally {
         setLcRunning(false)
@@ -411,7 +411,7 @@ export function SolveWorkbench({
         if (error instanceof SessionExpiredError) {
           markExpired(() => void doSubmit())
         } else {
-          toast.error("Submit failed — try again.")
+          toast.error("Submit failed. Try again.")
         }
       } finally {
         setSubmitting(false)
@@ -433,7 +433,7 @@ export function SolveWorkbench({
       reveal(slug, tier)
       const penalty = tier === "nudge" ? "small" : tier === "hint" ? "medium" : "large"
       toast.message(`${tier[0].toUpperCase()}${tier.slice(1)} revealed`, {
-        description: `${penalty} penalty — this solve no longer counts as unaided.`,
+        description: `${penalty} penalty. This solve no longer counts as unaided.`,
       })
     },
     [reveal, slug],
@@ -515,7 +515,7 @@ export function SolveWorkbench({
               <p className="text-sm text-muted-foreground">
                 {problemLoading
                   ? "Fetching the description from LeetCode…"
-                  : "Description unavailable — reconnect your LeetCode session."}
+                  : "Description unavailable. Reconnect your LeetCode session."}
               </p>
             )}
           </TabsContent>
@@ -597,7 +597,7 @@ export function SolveWorkbench({
                   <Play className="size-3.5" aria-hidden /> {running ? "Running…" : "Run"}
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Local sandbox — instant, offline</TooltipContent>
+              <TooltipContent>Local sandbox · instant, offline</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -606,7 +606,7 @@ export function SolveWorkbench({
                   {lcRunning ? "Running…" : "LC Run"}
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>LeetCode judge — authoritative sample cases</TooltipContent>
+              <TooltipContent>LeetCode judge · authoritative sample cases</TooltipContent>
             </Tooltip>
             <Button size="sm" onClick={handleSubmit} disabled={submitting}>
               <Send className="size-3.5" aria-hidden />{" "}
@@ -666,8 +666,8 @@ export function SolveWorkbench({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="split-vertical">Split — vertical</SelectItem>
-            <SelectItem value="split-horizontal">Split — horizontal</SelectItem>
+            <SelectItem value="split-vertical">Split vertical</SelectItem>
+            <SelectItem value="split-horizontal">Split horizontal</SelectItem>
             <SelectItem value="editor-only">Editor only</SelectItem>
             <SelectItem value="problem-only">Problem only</SelectItem>
           </SelectContent>

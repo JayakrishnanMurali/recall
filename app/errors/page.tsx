@@ -44,7 +44,7 @@ export default async function ErrorsPage() {
   return (
     <PageContainer
       title="Errors"
-      description="Every failed submission and conceptual miss — code errors and validation misses alike."
+      description="Every failed submission and conceptual miss, code and validation alike."
     >
       {summary.length > 0 ? (
         <div className="mb-6 flex flex-wrap gap-2">
@@ -64,7 +64,7 @@ export default async function ErrorsPage() {
       <Card className="overflow-hidden py-0">
         {errors.length === 0 ? (
           <div className="px-4 py-10 text-center text-sm text-muted-foreground">
-            No errors logged yet — they appear as you submit, skip, and validate.
+            No errors logged yet. They appear as you submit, skip, and validate.
           </div>
         ) : (
           <div className="divide-y divide-border">

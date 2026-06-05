@@ -19,9 +19,9 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: "Recall — interview-prep operating system",
+  title: "Recall · interview prep that sticks",
   description:
-    "A learning system for cracking FAANG in 90 days — built on retrieval, deliberate struggle, and accountability.",
+    "A learning system for cracking FAANG in 90 days, built on retrieval, deliberate struggle, and accountability.",
 }
 
 export default function RootLayout({

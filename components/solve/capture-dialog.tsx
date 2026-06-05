@@ -73,7 +73,7 @@ export function CaptureDialog({
       })
       const label = formatInterval(result.intervalDays)
       setScheduledLabel(label)
-      toast.success(`Card scheduled — next review ${label}`)
+      toast.success(`Card scheduled. Next review ${label}.`)
     } catch {
       toast.error("Couldn't schedule the card. Try again.")
     } finally {

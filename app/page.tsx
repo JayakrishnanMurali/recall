@@ -119,7 +119,7 @@ export default function TodayPage() {
       { itemId, action: kind },
       {
         onSuccess: () =>
-          toast.success(kind === "skip" ? "Skipped — requeued tomorrow" : "Deferred to end of today"),
+          toast.success(kind === "skip" ? "Skipped. Requeued for tomorrow." : "Deferred to the end of today."),
         onError: () => toast.error("Couldn't update the session."),
       },
     )
@@ -128,7 +128,7 @@ export default function TodayPage() {
   return (
     <PageContainer
       title="Today"
-      description="Your interleaved session — composed from due reviews, new problems, and weak patterns."
+      description="Your interleaved session: due reviews, new problems, and weak-pattern reinforcement."
       actions={
         <div className="flex items-center gap-3">
           <span className="font-mono text-sm text-muted-foreground">
@@ -141,7 +141,7 @@ export default function TodayPage() {
       <Card className="overflow-hidden py-0">
         {items.length === 0 ? (
           <div className="px-4 py-10 text-center text-sm text-muted-foreground">
-            {isLoading ? "Composing today's session…" : "No items — add problems to your active sheet."}
+            {isLoading ? "Composing today's session…" : "No items yet. Add problems to your active sheet."}
           </div>
         ) : (
           <div className="divide-y divide-border">

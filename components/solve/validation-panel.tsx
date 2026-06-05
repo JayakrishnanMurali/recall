@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils"
 async function copy(text: string, llm: string) {
   try {
     await navigator.clipboard.writeText(text)
-    toast.success(`Prompt copied — paste into ${llm}, then bring back the JSON verdict.`)
+    toast.success(`Prompt copied. Paste into ${llm}, then bring back the JSON verdict.`)
   } catch {
     toast.error("Couldn't access the clipboard.")
   }
@@ -145,8 +145,8 @@ export function ValidationPanel({
       {/* Approach */}
       <section className="rounded-lg border border-border bg-elevated p-4">
         <p className="mb-2 text-xs text-muted-foreground">
-          Write your plan + invariant <strong className="text-foreground">before</strong>{" "}
-          coding — the highest-leverage habit, and zero penalty.
+          Write your plan and invariant <strong className="text-foreground">before</strong>{" "}
+          you code. The highest-leverage habit in interview prep, and zero penalty.
         </p>
         <Textarea
           value={approach}
@@ -201,7 +201,7 @@ export function ValidationPanel({
             )}
           >
             {approachVerdict.sound
-              ? "Sound — go code it."
+              ? "Sound. Go code it."
               : `Unsound: ${approachVerdict.gap || "see the gap"}`}
           </div>
         ) : null}
@@ -262,7 +262,7 @@ export function ValidationPanel({
               cxVerdict.ok ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive",
             )}
           >
-            {cxVerdict.ok ? "Complexity confirmed." : `Mismatch — ${cxVerdict.detail}`}
+            {cxVerdict.ok ? "Complexity confirmed." : `Mismatch. ${cxVerdict.detail}`}
           </div>
         ) : null}
       </section>

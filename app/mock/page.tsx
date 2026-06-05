@@ -17,7 +17,7 @@ export default async function MockPage() {
   return (
     <PageContainer
       title="Mock interview"
-      description="Solve under a live countdown — the real interview pressure test."
+      description="Solve under a live countdown. The real interview pressure test."
     >
       <MockBoard problems={problems} />
     </PageContainer>

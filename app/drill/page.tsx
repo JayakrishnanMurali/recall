@@ -19,7 +19,7 @@ export default async function DrillPage() {
   return (
     <PageContainer
       title="Blind-template drill"
-      description="Type a pattern's skeleton from scratch — recognition isn't writing. Graded via the clipboard loop."
+      description="Type a pattern's skeleton from scratch. Recognising it isn't the same as writing it. Graded with the clipboard loop."
     >
       {patterns.length > 0 ? (
         <DrillBoard patterns={patterns} />

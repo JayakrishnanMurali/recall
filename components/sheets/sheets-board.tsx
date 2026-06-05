@@ -84,7 +84,7 @@ export function SheetsBoard({ sheets }: { sheets: SheetView[] }) {
 
       <div className="mt-10 mb-3 flex items-center justify-between">
         <h2 className="text-sm font-semibold text-muted-foreground">
-          Catalog · {active?.name ?? "—"}
+          Catalog · {active?.name ?? "none"}
         </h2>
         <span className="font-mono text-xs text-muted-foreground">
           {active?.problems.length ?? 0} problems

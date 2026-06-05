@@ -148,9 +148,9 @@ export function StruggleGates({
             </DialogTitle>
             <DialogDescription>
               {viewing === "nudge"
-                ? "The pattern and its trigger — no code."
+                ? "The pattern and its trigger. No code."
                 : viewing === "hint"
-                  ? "Step-by-step approach in prose — still no code."
+                  ? "Step-by-step approach in prose. Still no code."
                   : "Reference template. This solve no longer counts as unaided."}
             </DialogDescription>
           </DialogHeader>
@@ -185,7 +185,7 @@ export function StruggleGates({
             <DialogTitle>Reveal the full solution?</DialogTitle>
             <DialogDescription>
               {solutionTimeReady
-                ? "This marks the problem learned-not-solved — it won't count as an unaided solve and will be requeued sooner."
+                ? "This marks the problem learned, not solved. It won't count as an unaided solve, and it'll be requeued sooner."
                 : "You're under the recommended struggle time for a Hard. Revealing now marks this learned-not-solved and dents readiness. Sure you're stuck?"}
             </DialogDescription>
           </DialogHeader>
@@ -194,7 +194,7 @@ export function StruggleGates({
               Keep trying
             </Button>
             <Button variant="destructive" onClick={confirmRevealSolution}>
-              I&apos;m stuck — reveal
+              I&apos;m stuck, reveal
             </Button>
           </DialogFooter>
         </DialogContent>

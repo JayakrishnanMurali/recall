@@ -55,7 +55,7 @@ export default async function SheetsPage() {
   return (
     <PageContainer
       title="Sheets"
-      description="Click a sheet to make it active — the active sheet feeds your Today New queue."
+      description="Pick your active sheet. It feeds the new problems in your daily session."
     >
       <SheetsBoard sheets={sheetViews} />
     </PageContainer>

@@ -2,7 +2,7 @@ import type { Pattern } from "@/lib/types"
 
 /**
  * Authored pattern catalog (PRD §06). Lessons, templates, and triggers are
- * hand-written — no AI generation. Mastery/solved numbers are seed values for
+ * hand-written, no AI generation. Mastery/solved numbers are seed values for
  * the foundation UI; later phases compute them from attempts + FSRS.
  */
 export const seedPatterns: Pattern[] = [
@@ -35,7 +35,7 @@ export const seedPatterns: Pattern[] = [
   return best
 }`,
     pitfalls: [
-      "Off-by-one when shrinking — decide if the window is inclusive on both ends.",
+      "Off-by-one when shrinking, decide if the window is inclusive on both ends.",
       "Forgetting to update the answer after shrinking, not only after expanding.",
     ],
   },
@@ -44,7 +44,7 @@ export const seedPatterns: Pattern[] = [
     name: "Two Pointers",
     slug: "two-pointers",
     trigger:
-      "Sorted array, pair/triplet sums, or partitioning — move two indices toward each other.",
+      "Sorted array, pair/triplet sums, or partitioning, move two indices toward each other.",
     complexity: { time: "O(n)", space: "O(1)" },
     mastery: 71,
     problemsSolved: 9,
@@ -125,7 +125,7 @@ export const seedPatterns: Pattern[] = [
     mastery: 67,
     problemsSolved: 7,
     lessonMarkdown:
-      "Repeatedly discard half the range using a comparison against the midpoint. The hard part is the loop invariant and boundary updates — pick `[lo, hi]` vs `[lo, hi)` and stay consistent.",
+      "Repeatedly discard half the range using a comparison against the midpoint. The hard part is the loop invariant and boundary updates, pick `[lo, hi]` vs `[lo, hi)` and stay consistent.",
     templateCode: `function binarySearch(nums, target) {
   let lo = 0
   let hi = nums.length - 1
@@ -151,7 +151,7 @@ export const seedPatterns: Pattern[] = [
     mastery: 41,
     problemsSolved: 3,
     lessonMarkdown:
-      "When the answer lives in a numeric range and `feasible(x)` flips from false→true (or true→false) exactly once, binary-search the range and call `feasible` at the midpoint. The array need not be sorted — the predicate is what's monotonic.",
+      "When the answer lives in a numeric range and `feasible(x)` flips from false→true (or true→false) exactly once, binary-search the range and call `feasible` at the midpoint. The array need not be sorted, the predicate is what's monotonic.",
     templateCode: `function minCapacity(weights, days) {
   const feasible = (cap) => {
     let needed = 1, load = 0
@@ -185,7 +185,7 @@ export const seedPatterns: Pattern[] = [
     mastery: 49,
     problemsSolved: 4,
     lessonMarkdown:
-      "Keep a stack whose values stay monotonic. When a new element breaks monotonicity, pop — each pop resolves an answer for the popped element. Every element is pushed and popped once, so it's linear.",
+      "Keep a stack whose values stay monotonic. When a new element breaks monotonicity, pop, each pop resolves an answer for the popped element. Every element is pushed and popped once, so it's linear.",
     templateCode: `function nextGreater(nums) {
   const result = new Array(nums.length).fill(-1)
   const stack = [] // indices, values decreasing
@@ -228,7 +228,7 @@ export const seedPatterns: Pattern[] = [
     id: "p-merge-intervals",
     name: "Merge Intervals",
     slug: "merge-intervals",
-    trigger: "Overlapping ranges — merge, insert, count meeting rooms.",
+    trigger: "Overlapping ranges, merge, insert, count meeting rooms.",
     complexity: { time: "O(n log n)", space: "O(n)" },
     mastery: 60,
     problemsSolved: 6,
@@ -511,7 +511,7 @@ export const seedPatterns: Pattern[] = [
     mastery: 48,
     problemsSolved: 4,
     lessonMarkdown:
-      "Make the best immediate choice and never reconsider. The danger is proving the greedy choice is actually safe — often via an exchange argument. When it works it's simpler and faster than DP.",
+      "Make the best immediate choice and never reconsider. The danger is proving the greedy choice is actually safe, often via an exchange argument. When it works it's simpler and faster than DP.",
     templateCode: `function canJump(nums) {
   let reach = 0
   for (let i = 0; i < nums.length; i++) {
@@ -542,7 +542,7 @@ export const seedPatterns: Pattern[] = [
   return acc
 }`,
     pitfalls: [
-      "JS bitwise ops coerce to 32-bit signed ints — watch large values.",
+      "JS bitwise ops coerce to 32-bit signed ints, watch large values.",
     ],
   },
   {
@@ -550,7 +550,7 @@ export const seedPatterns: Pattern[] = [
     name: "Binary Tree",
     slug: "binary-tree",
     trigger:
-      "Tree traversal, depth/height, BST validation, ancestors, path sums — recurse on left/right.",
+      "Tree traversal, depth/height, BST validation, ancestors, path sums, recurse on left/right.",
     complexity: { time: "O(n)", space: "O(h)" },
     mastery: 0,
     problemsSolved: 0,
@@ -605,7 +605,7 @@ export const seedPatterns: Pattern[] = [
     mastery: 0,
     problemsSolved: 0,
     lessonMarkdown:
-      "A LIFO stack tracks the most-recent-unresolved thing — perfect for matching brackets, evaluating RPN, or supporting an auxiliary min. Push on open/operand, pop on close/operator.",
+      "A LIFO stack tracks the most-recent-unresolved thing, perfect for matching brackets, evaluating RPN, or supporting an auxiliary min. Push on open/operand, pop on close/operator.",
     templateCode: `function isValid(s) {
   const pairs = { ")": "(", "]": "[", "}": "{" }
   const stack = []
@@ -633,7 +633,7 @@ export const seedPatterns: Pattern[] = [
     mastery: 0,
     problemsSolved: 0,
     lessonMarkdown:
-      "A heap gives O(log n) insert and O(1) peek of the extreme element — ideal when you keep asking for the current best. Two heaps (a max-heap + min-heap) maintain a running median.",
+      "A heap gives O(log n) insert and O(1) peek of the extreme element, ideal when you keep asking for the current best. Two heaps (a max-heap + min-heap) maintain a running median.",
     templateCode: `function lastStoneWeight(stones) {
   const heap = new MaxHeap(stones)
   while (heap.size() > 1) {
@@ -645,7 +645,7 @@ export const seedPatterns: Pattern[] = [
 }`,
     pitfalls: [
       "Reaching for a heap when a single pass / bucket sort would do.",
-      "Forgetting JS has no built-in heap — you must implement or import one.",
+      "Forgetting JS has no built-in heap, you must implement or import one.",
     ],
   },
   {
@@ -658,7 +658,7 @@ export const seedPatterns: Pattern[] = [
     mastery: 0,
     problemsSolved: 0,
     lessonMarkdown:
-      "When edges have weights, plain BFS no longer gives shortest paths — use Dijkstra (a min-heap of (dist, node)) for non-negative weights, or Prim/Kruskal for an MST. The heap is what makes these efficient.",
+      "When edges have weights, plain BFS no longer gives shortest paths, use Dijkstra (a min-heap of (dist, node)) for non-negative weights, or Prim/Kruskal for an MST. The heap is what makes these efficient.",
     templateCode: `function dijkstra(start, adj) {
   const dist = new Map([[start, 0]])
   const heap = new MinHeap([[0, start]]) // [distance, node]

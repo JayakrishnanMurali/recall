@@ -57,7 +57,7 @@ export default function SettingsPage() {
   const settings = hydrated ? store : defaultSettings
 
   return (
-    <PageContainer title="Settings" description="Small by design (PRD §14).">
+    <PageContainer title="Settings" description="Tune sessions, scheduling, the editor, and your LeetCode connection.">
       <Tabs defaultValue="session">
         <TabsList>
           <TabsTrigger value="session">Session</TabsTrigger>
@@ -219,8 +219,8 @@ export default function SettingsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="split-vertical">Split — vertical</SelectItem>
-                    <SelectItem value="split-horizontal">Split — horizontal</SelectItem>
+                    <SelectItem value="split-vertical">Split vertical</SelectItem>
+                    <SelectItem value="split-horizontal">Split horizontal</SelectItem>
                     <SelectItem value="editor-only">Editor only (zen)</SelectItem>
                     <SelectItem value="problem-only">Problem only</SelectItem>
                   </SelectContent>
