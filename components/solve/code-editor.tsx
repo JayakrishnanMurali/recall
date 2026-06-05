@@ -15,6 +15,7 @@ interface CodeEditorProps {
   minimap: boolean
   wordWrap: boolean
   vimMode?: boolean
+  readOnly?: boolean
 }
 
 /**
@@ -30,6 +31,7 @@ export function CodeEditor({
   minimap,
   wordWrap,
   vimMode = false,
+  readOnly = false,
 }: CodeEditorProps) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const editorRef = useRef<any>(null)
@@ -80,6 +82,7 @@ export function CodeEditor({
         onMount={onMount}
         loading={<div className="size-full bg-[#0c0f0e]" />}
         options={{
+          readOnly,
           fontSize,
           tabSize: tabWidth,
           minimap: { enabled: minimap },

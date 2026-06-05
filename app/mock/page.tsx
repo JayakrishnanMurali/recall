@@ -1,5 +1,5 @@
 import { PageContainer } from "@/components/page-container"
-import { MockBoard } from "@/components/mock/mock-board"
+import { MockController } from "@/components/mock/mock-controller"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
 import type { Difficulty } from "@/lib/types"
 
@@ -17,9 +17,9 @@ export default async function MockPage() {
   return (
     <PageContainer
       title="Mock interview"
-      description="Solve under a live countdown. The real interview pressure test."
+      description="Solve under a live countdown, full screen, like the real thing."
     >
-      <MockBoard problems={problems} />
+      <MockController allProblems={problems} />
     </PageContainer>
   )
 }

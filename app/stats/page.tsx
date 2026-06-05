@@ -33,6 +33,9 @@ interface Stats {
   errorCounts: { class: string; count: number }[]
   heatmap: { date: string; count: number }[]
   forecast: { day: string; due: number }[]
+  mockAvg: number | null
+  mockCount: number
+  recentMocks: { score: number; solved: number; total: number; createdAt: string }[]
 }
 
 const tooltipStyle = {
@@ -149,6 +152,47 @@ export default function StatsPage() {
                   <Tooltip contentStyle={tooltipStyle} cursor={{ fill: palette.border }} />
                 </BarChart>
               </ResponsiveContainer>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="mt-4">
+        <CardHeader>
+          <CardTitle className="text-sm">Mock interviews</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {(data?.recentMocks ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No mocks yet. Run one to pressure-test under a timer; your average feeds readiness.
+            </p>
+          ) : (
+            <div className="flex items-center gap-6">
+              <div>
+                <p className="text-3xl font-semibold tracking-tight text-primary">
+                  {data?.mockAvg}
+                </p>
+                <p className="font-mono text-[11px] text-muted-foreground">
+                  avg over {data?.mockCount}
+                </p>
+              </div>
+              <div className="flex flex-1 items-end gap-2">
+                {(data?.recentMocks ?? [])
+                  .slice()
+                  .reverse()
+                  .map((mock, index) => (
+                    <div key={index} className="flex flex-1 flex-col items-center gap-1">
+                      <div className="flex h-20 w-full items-end">
+                        <div
+                          className="w-full rounded-t bg-primary/70"
+                          style={{ height: `${Math.max(4, mock.score)}%` }}
+                          title={`${mock.score} · ${mock.solved}/${mock.total}`}
+                        />
+                      </div>
+                      <span className="font-mono text-[10px] text-muted-foreground">{mock.score}</span>
+                    </div>
+                  ))}
+              </div>
             </div>
           )}
         </CardContent>

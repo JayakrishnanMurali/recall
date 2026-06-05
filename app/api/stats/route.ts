@@ -43,9 +43,27 @@ export async function GET(request: Request) {
   }
   const sheetProgress = sheetTotal > 0 ? (sheetSolved / sheetTotal) * 100 : 0
 
-  const readiness = Math.round(
-    0.6 * avgMastery + 0.2 * unaidedPercent + 0.2 * sheetProgress,
-  )
+  // Mock interviews: average of recent scores feeds readiness once any exist.
+  const { data: mockRows } = await supabase
+    .from("mocks")
+    .select("score, solved_count, problem_count, time_used_s, created_at")
+    .order("created_at", { ascending: false })
+    .limit(10)
+  const recentMocks = mockRows ?? []
+  const mockSample = recentMocks.slice(0, 5)
+  const mockAvg =
+    mockSample.length > 0
+      ? Math.round(mockSample.reduce((sum, m) => sum + m.score, 0) / mockSample.length)
+      : null
+
+  // Blend the mock average into readiness when mocks exist; otherwise keep the
+  // three-factor split so a fresh account isn't penalised for not mocking yet.
+  const readiness =
+    mockAvg === null
+      ? Math.round(0.6 * avgMastery + 0.2 * unaidedPercent + 0.2 * sheetProgress)
+      : Math.round(
+          0.5 * avgMastery + 0.2 * unaidedPercent + 0.15 * sheetProgress + 0.15 * mockAvg,
+        )
 
   // Error classes.
   const { data: errorRows } = await supabase.from("errors").select("class")
@@ -95,6 +113,14 @@ export async function GET(request: Request) {
     errorCounts,
     heatmap,
     forecast,
+    mockAvg,
+    mockCount: recentMocks.length,
+    recentMocks: recentMocks.slice(0, 6).map((m) => ({
+      score: m.score,
+      solved: m.solved_count,
+      total: m.problem_count,
+      createdAt: m.created_at,
+    })),
   })
 }
 

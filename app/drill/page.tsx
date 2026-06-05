@@ -8,12 +8,13 @@ export default async function DrillPage() {
   const supabase = createSupabaseServiceClient()
   const { data } = await supabase
     .from("patterns")
-    .select("slug, name, template_code")
+    .select("slug, name, template_code, trigger")
     .order("name")
   const patterns = (data ?? []).map((p) => ({
     slug: p.slug,
     name: p.name,
     templateCode: p.template_code,
+    trigger: p.trigger,
   }))
 
   return (
