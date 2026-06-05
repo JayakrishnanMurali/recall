@@ -17,13 +17,18 @@ export async function GET(request: Request) {
     await computeMastery(supabase)
   const { data: attempts } = await supabase
     .from("attempts")
-    .select("created_at")
+    .select("created_at, duration_s, verdict, problems(difficulty)")
   const patternMastery = patterns.map((p) => ({
     pattern: p.name,
+    slug: p.slug,
     mastery: p.mastery,
     solved: p.solved,
     ready: p.ready,
   }))
+
+  // Average solve time per difficulty (accepted attempts only) — a speed signal
+  // unaided % can't give. Targets: a medium under ~25 min is interview pace.
+  const solveTimes = computeSolveTimes(attempts ?? [])
 
   // Active sheet coverage.
   const { data: sheet } = await supabase
@@ -110,6 +115,7 @@ export async function GET(request: Request) {
     solved: sheetSolved,
     total: sheetTotal,
     patternMastery,
+    solveTimes,
     errorCounts,
     heatmap,
     forecast,
@@ -122,6 +128,44 @@ export async function GET(request: Request) {
       createdAt: m.created_at,
     })),
   })
+}
+
+interface AttemptTimeRow {
+  duration_s: number | null
+  verdict: string | null
+  problems: unknown
+}
+
+/** Average accepted-solve time (seconds) per difficulty, with sample counts. */
+function computeSolveTimes(attempts: AttemptTimeRow[]) {
+  const buckets: Record<string, { total: number; count: number }> = {
+    Easy: { total: 0, count: 0 },
+    Medium: { total: 0, count: 0 },
+    Hard: { total: 0, count: 0 },
+  }
+  for (const attempt of attempts) {
+    const rel = attempt.problems as
+      | { difficulty?: string }
+      | { difficulty?: string }[]
+      | null
+    const difficulty = Array.isArray(rel) ? rel[0]?.difficulty : rel?.difficulty
+    if (
+      attempt.verdict !== "Accepted" ||
+      !difficulty ||
+      !buckets[difficulty] ||
+      !attempt.duration_s ||
+      attempt.duration_s <= 0
+    ) {
+      continue
+    }
+    buckets[difficulty].total += attempt.duration_s
+    buckets[difficulty].count += 1
+  }
+  const out: Record<string, { avgSec: number; count: number }> = {}
+  for (const [difficulty, { total, count }] of Object.entries(buckets)) {
+    out[difficulty] = { avgSec: count > 0 ? Math.round(total / count) : 0, count }
+  }
+  return out
 }
 
 async function computeStreak(

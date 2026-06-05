@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { ensureProblem } from "@/lib/leetcode/ensure-problem"
 import { reviewCard, type RecallGradeLabel } from "@/lib/fsrs/scheduler"
 
 const VALID_GRADES: RecallGradeLabel[] = ["Again", "Hard", "Good", "Easy"]
@@ -34,11 +35,7 @@ export async function POST(
   }
 
   const supabase = createSupabaseServiceClient()
-  const { data: problemRow } = await supabase
-    .from("problems")
-    .select("id")
-    .eq("lc_slug", slug)
-    .maybeSingle()
+  const problemRow = await ensureProblem(slug).catch(() => null)
   if (!problemRow) {
     return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 })
   }

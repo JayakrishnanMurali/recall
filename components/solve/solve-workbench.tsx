@@ -19,6 +19,7 @@ import {
   Lightbulb,
   Lock,
   BookOpenCheck,
+  StickyNote,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -54,6 +55,7 @@ import { useStruggleStore } from "@/lib/stores/struggle-store"
 import { useAuthStore } from "@/lib/stores/auth-store"
 import { useZenStore } from "@/lib/stores/zen-store"
 import { useProblem } from "@/lib/hooks/use-problem"
+import { useNote, type SavedNote } from "@/lib/hooks/use-note"
 import { runInSandbox, type RunOutcome } from "@/lib/run/sandbox"
 import { apiFetch, SessionExpiredError } from "@/lib/api"
 import type { Difficulty, Problem } from "@/lib/types"
@@ -285,6 +287,7 @@ export function SolveWorkbench({
   const [isFullscreen, setIsFullscreen] = useState(false)
 
   const { data: liveProblem, isLoading: problemLoading } = useProblem(slug)
+  const { data: noteData } = useNote(slug)
 
   // Seed the buffer with starter code the first time this problem opens.
   useEffect(() => {
@@ -457,6 +460,11 @@ export function SolveWorkbench({
       toast.message(`${tier[0].toUpperCase()}${tier.slice(1)} revealed`, {
         description: `${penalty} penalty. This solve no longer counts as unaided.`,
       })
+      // Revealing the full solution = "learned, not solved" — schedule it to
+      // resurface soon (FSRS Again) even if you never get an Accepted submit.
+      if (tier === "solution") {
+        void apiFetch(`/api/retry/${slug}`, { method: "POST" }).catch(() => {})
+      }
     },
     [reveal, slug],
   )
@@ -530,6 +538,9 @@ export function SolveWorkbench({
           <TabsTrigger value="approach" className="gap-1.5">
             <Lightbulb className="size-3.5" aria-hidden /> Approach
           </TabsTrigger>
+          <TabsTrigger value="notes" className="gap-1.5">
+            <StickyNote className="size-3.5" aria-hidden /> Notes
+          </TabsTrigger>
           <TabsTrigger value="solution" className="gap-1.5">
             {solutionRevealed ? (
               <BookOpenCheck className="size-3.5" aria-hidden />
@@ -565,6 +576,9 @@ export function SolveWorkbench({
               onConceptualMiss={() => setHadConceptualMiss(true)}
               onApproachChange={setApproachWritten}
             />
+          </TabsContent>
+          <TabsContent value="notes" className="mt-0">
+            <NotesPanel note={noteData?.note ?? null} lastSolution={noteData?.lastSolution ?? null} />
           </TabsContent>
           <TabsContent value="solution" className="mt-0">
             <p className="mb-1 text-xs text-muted-foreground">
@@ -801,7 +815,62 @@ export function SolveWorkbench({
         slug={slug}
         suggestedGrade={suggestedGrade}
         defaultTrigger={patternName ?? undefined}
+        existingNote={noteData?.note ?? null}
       />
     </>
+  )
+}
+
+/** Read-only view of your saved recall note + last accepted solution, shown when
+ *  a problem comes back for review so you can self-check before revealing. */
+function NotesPanel({
+  note,
+  lastSolution,
+}: {
+  note: SavedNote | null
+  lastSolution: string | null
+}) {
+  if (!note && !lastSolution) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        No saved notes yet. After you solve and capture this problem, your recall trigger,
+        invariant, and last solution appear here for next time.
+      </p>
+    )
+  }
+  return (
+    <div className="space-y-4">
+      {note ? (
+        <div className="space-y-3">
+          <NoteField label="Recall trigger" value={note.recallTrigger} />
+          <NoteField label="Invariant / key insight" value={note.invariant} />
+          <div className="flex gap-3">
+            <NoteField label="Time" value={note.timeCx} mono />
+            <NoteField label="Space" value={note.spaceCx} mono />
+          </div>
+        </div>
+      ) : null}
+      {lastSolution ? (
+        <div>
+          <p className="mb-1.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
+            Your last accepted solution
+          </p>
+          <pre className="overflow-x-auto rounded-lg border border-border bg-[#0c0f0e] p-3 font-mono text-[12px] leading-relaxed text-[#b9c2bd]">
+            {lastSolution}
+          </pre>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function NoteField({ label, value, mono }: { label: string; value: string | null; mono?: boolean }) {
+  return (
+    <div className="flex-1">
+      <p className="font-mono text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className={cn("mt-0.5 text-sm text-foreground/90", mono && "font-mono")}>
+        {value || <span className="text-muted-foreground">—</span>}
+      </p>
+    </div>
   )
 }

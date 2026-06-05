@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { apiFetch } from "@/lib/api"
 import { formatInterval, type RecallGradeLabel } from "@/lib/fsrs/scheduler"
 import { useSettingsStore } from "@/lib/stores/settings-store"
+import type { SavedNote } from "@/lib/hooks/use-note"
 import { cn } from "@/lib/utils"
 
 const GRADES: { label: RecallGradeLabel; hint: string }[] = [
@@ -38,12 +39,14 @@ export function CaptureDialog({
   slug,
   suggestedGrade,
   defaultTrigger,
+  existingNote,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   slug: string
   suggestedGrade: RecallGradeLabel
   defaultTrigger?: string
+  existingNote?: SavedNote | null
 }) {
   const targetRetention = useSettingsStore((state) => state.targetRetention)
   const autoSuggest = useSettingsStore((state) => state.autoSuggestGrade)
@@ -55,6 +58,22 @@ export function CaptureDialog({
   const [spaceCx, setSpaceCx] = useState("")
   const [saving, setSaving] = useState(false)
   const [scheduledLabel, setScheduledLabel] = useState<string | null>(null)
+
+  // Prefill from any prior note each time the dialog opens (render-time reset on
+  // the open transition), so a re-review edits your existing recall note instead
+  // of starting blank.
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open && !wasOpen) {
+    setWasOpen(true)
+    setGrade(suggestedGrade)
+    setRecallTrigger(existingNote?.recallTrigger ?? defaultTrigger ?? "")
+    setInvariant(existingNote?.invariant ?? "")
+    setTimeCx(existingNote?.timeCx ?? "")
+    setSpaceCx(existingNote?.spaceCx ?? "")
+    setScheduledLabel(null)
+  } else if (!open && wasOpen) {
+    setWasOpen(false)
+  }
 
   async function handleSave() {
     setSaving(true)

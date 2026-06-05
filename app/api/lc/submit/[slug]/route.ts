@@ -1,7 +1,21 @@
 import { NextResponse } from "next/server"
 import { getLeetCodeClient, SessionExpiredError } from "@/lib/leetcode/client"
 import { submitAndAwait } from "@/lib/leetcode/submit"
+import { ensureProblem } from "@/lib/leetcode/ensure-problem"
+import { reviewCard } from "@/lib/fsrs/scheduler"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
+
+/** Map a non-Accepted LeetCode verdict to one of our error classes. */
+function verdictToErrorClass(statusMsg: string): string | null {
+  const map: Record<string, string> = {
+    "Wrong Answer": "WA",
+    "Time Limit Exceeded": "TLE",
+    "Memory Limit Exceeded": "RE",
+    "Runtime Error": "RE",
+    "Compile Error": "CE",
+  }
+  return map[statusMsg] ?? null
+}
 
 /**
  * POST /api/lc/submit/[slug] — submit JS to LeetCode, poll the authoritative
@@ -45,13 +59,10 @@ export async function POST(
     const verdict = await submitAndAwait(slug, problem.questionId, code)
     const accepted = verdict.statusMsg === "Accepted"
 
-    // Capture the attempt (best-effort; ignore if the problem isn't seeded).
+    // Capture the attempt against the catalog row, creating it from live metadata
+    // if this slug isn't seeded yet (so any LeetCode problem is tracked).
     const supabase = createSupabaseServiceClient()
-    const { data: problemRow } = await supabase
-      .from("problems")
-      .select("id")
-      .eq("lc_slug", slug)
-      .maybeSingle()
+    const problemRow = await ensureProblem(slug, problem).catch(() => null)
     if (problemRow) {
       await supabase.from("attempts").insert({
         problem_id: problemRow.id,
@@ -64,6 +75,34 @@ export async function POST(
         hint_level: hintLevel,
         unaided,
       })
+
+      // A failed submit logs the error class AND schedules a retry (FSRS "Again")
+      // so problems you couldn't crack come back instead of disappearing.
+      if (!accepted) {
+        const errorClass = verdictToErrorClass(verdict.statusMsg)
+        if (errorClass) {
+          await supabase
+            .from("errors")
+            .insert({ problem_id: problemRow.id, class: errorClass, detail: verdict.statusMsg })
+        }
+        const { data: existingCard } = await supabase
+          .from("cards")
+          .select("fsrs_state")
+          .eq("ref_type", "problem")
+          .eq("ref_id", problemRow.id)
+          .maybeSingle()
+        const review = reviewCard(existingCard?.fsrs_state ?? null, "Again", 0.9)
+        await supabase.from("cards").upsert(
+          {
+            ref_type: "problem",
+            ref_id: problemRow.id,
+            fsrs_state: review.card,
+            last_grade: "Again",
+            due_at: review.dueAt,
+          },
+          { onConflict: "ref_type,ref_id" },
+        )
+      }
     }
 
     return NextResponse.json({ accepted, ...verdict })

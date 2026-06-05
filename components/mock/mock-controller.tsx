@@ -5,6 +5,7 @@ import { Play, Trophy, Check, X, Clock, Maximize, RotateCcw } from "lucide-react
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { MockRunner, type MockProblem, type MockSummary } from "./mock-runner"
+import { useCompanies, useCompanyProblems } from "@/lib/hooks/use-today-session"
 import { cn } from "@/lib/utils"
 
 type Difficulty = "Any" | "Easy" | "Medium" | "Hard"
@@ -66,10 +67,23 @@ export function MockController({ allProblems }: { allProblems: MockProblem[] }) 
   const [count, setCount] = useState(2)
   const [minutes, setMinutes] = useState(45)
   const [difficulty, setDifficulty] = useState<Difficulty>("Any")
+  const [company, setCompany] = useState<string | null>(null)
   const [selected, setSelected] = useState<MockProblem[]>([])
   const [summary, setSummary] = useState<MockSummary | null>(null)
 
-  const pool = allProblems.filter((p) => difficulty === "Any" || p.difficulty === difficulty)
+  const { data: companyData } = useCompanies()
+  const companies = companyData?.companies ?? []
+  const { data: companyProblemData } = useCompanyProblems(company)
+
+  // Pull from a company's set when one is targeted, else the whole catalog.
+  const sourcePool: MockProblem[] = company
+    ? (companyProblemData?.problems ?? []).map((p) => ({
+        slug: p.slug,
+        title: p.title,
+        difficulty: p.difficulty,
+      }))
+    : allProblems
+  const pool = sourcePool.filter((p) => difficulty === "Any" || p.difficulty === difficulty)
 
   function start() {
     const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, count)
@@ -156,6 +170,38 @@ export function MockController({ allProblems }: { allProblems: MockProblem[] }) 
               render={(v) => v}
             />
           </Field>
+          {companies.length > 0 ? (
+            <div className="py-4">
+              <span className="text-sm font-medium">Pull from</span>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <button
+                  onClick={() => setCompany(null)}
+                  className={cn(
+                    "rounded-lg border px-3 py-1.5 text-sm transition-colors",
+                    company === null
+                      ? "border-primary/50 bg-primary/10 text-primary"
+                      : "border-border text-muted-foreground hover:border-border-strong",
+                  )}
+                >
+                  Whole catalog
+                </button>
+                {companies.map((c) => (
+                  <button
+                    key={c.slug}
+                    onClick={() => setCompany(c.slug)}
+                    className={cn(
+                      "rounded-lg border px-3 py-1.5 text-sm transition-colors",
+                      company === c.slug
+                        ? "border-primary/50 bg-primary/10 text-primary"
+                        : "border-border text-muted-foreground hover:border-border-strong",
+                    )}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 

@@ -41,6 +41,7 @@ const SECTIONS = [
   { id: "editor", label: "Editor" },
   { id: "leetcode", label: "LeetCode" },
   { id: "general", label: "General" },
+  { id: "data", label: "Data" },
   { id: "danger", label: "Danger zone" },
 ] as const
 
@@ -335,6 +336,16 @@ export default function SettingsPage() {
                   <SelectItem value="Other">Other</SelectItem>
                 </SelectContent>
               </Select>
+            </Row>
+          </Section>
+
+          <Section id="data" title="Data" description="Your progress lives in Supabase — keep your own copy.">
+            <Row label="Export progress" hint="Download attempts, cards, notes, errors, sessions, and mocks as JSON.">
+              <Button asChild variant="outline" size="sm">
+                <a href="/api/export" download="recall-export.json">
+                  Export JSON
+                </a>
+              </Button>
             </Row>
           </Section>
 
