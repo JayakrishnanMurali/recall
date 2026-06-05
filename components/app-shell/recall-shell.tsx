@@ -8,19 +8,19 @@ import { useZenStore } from "@/lib/stores/zen-store"
 /**
  * The Linear-style app shell: persistent left rail + sticky topbar + scrollable
  * content. In zen mode (PRD §12) the rail and topbar are hidden for focus.
+ *
+ * The tree SHAPE stays constant across zen toggles (we only omit the rail/topbar
+ * nodes) so `children` never remounts — remounting would re-fire mount effects
+ * and instantly flip zen back off.
  */
 export function RecallShell({ children }: { children: React.ReactNode }) {
   const zen = useZenStore((state) => state.zen)
 
-  if (zen) {
-    return <div className="h-svh">{children}</div>
-  }
-
   return (
     <SidebarProvider>
-      <AppSidebar />
+      {!zen && <AppSidebar />}
       <SidebarInset>
-        <Topbar />
+        {!zen && <Topbar />}
         <main className="flex-1">{children}</main>
       </SidebarInset>
     </SidebarProvider>
