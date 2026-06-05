@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Check, ClipboardCopy, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -37,6 +37,7 @@ export function ValidationPanel({
   descriptionHtml,
   code,
   onConceptualMiss,
+  onApproachChange,
 }: {
   slug: string
   title: string
@@ -44,6 +45,9 @@ export function ValidationPanel({
   descriptionHtml?: string
   code: string
   onConceptualMiss: () => void
+  /** Fires when a usable approach has (or hasn't) been written — drives the
+   *  approach-first editor gate in the workbench. */
+  onApproachChange?: (written: boolean) => void
 }) {
   const llm = useSettingsStore((state) => state.validationLlm)
 
@@ -53,6 +57,12 @@ export function ValidationPanel({
     { sound: boolean; gap?: string } | null
   >(null)
   const [approachPaste, setApproachPaste] = useState("")
+
+  // A plan of a sentence or two clears the editor gate (no LLM round-trip
+  // required — articulation is the point).
+  useEffect(() => {
+    onApproachChange?.(approach.trim().length >= 15)
+  }, [approach, onApproachChange])
 
   const [claimedTime, setClaimedTime] = useState("")
   const [claimedSpace, setClaimedSpace] = useState("")

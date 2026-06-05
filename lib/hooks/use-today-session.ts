@@ -42,6 +42,41 @@ export function useTodaySession() {
   })
 }
 
+export interface CompanyTarget {
+  name: string
+  slug: string
+  problemCount: number
+}
+
+export function useCompanies() {
+  return useQuery({
+    queryKey: ["companies"],
+    queryFn: () => apiFetch<{ companies: CompanyTarget[] }>("/api/companies"),
+    staleTime: 1000 * 60 * 60,
+  })
+}
+
+export interface CompanyProblem {
+  slug: string
+  qid: string | null
+  title: string
+  difficulty: "Easy" | "Medium" | "Hard"
+  patternName: string | null
+  frequency: number
+  recency: string
+  solved: boolean
+}
+
+export function useCompanyProblems(slug: string | null) {
+  return useQuery({
+    queryKey: ["company-problems", slug],
+    queryFn: () =>
+      apiFetch<{ name: string; problems: CompanyProblem[] }>(`/api/companies/${slug}`),
+    enabled: Boolean(slug),
+    staleTime: 1000 * 60 * 10,
+  })
+}
+
 export function useSessionAction() {
   const queryClient = useQueryClient()
   return useMutation({

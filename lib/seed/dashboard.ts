@@ -1,14 +1,48 @@
 import type { DashboardStats, Flashcard, Pitfall } from "@/lib/types"
 import { seedPatterns } from "./patterns"
 
-/** Pattern flashcards (PRD §06) — the fast-retrieval layer. */
-export const seedFlashcards: Flashcard[] = [
-  { id: "fc-trigger-heap", patternSlug: "top-k-heap", type: "trigger", front: "k-th largest element", back: "min-heap of size k", dueCount: 1 },
-  { id: "fc-template-sw", patternSlug: "sliding-window", type: "template", front: "Sliding Window", back: "expand right → shrink left while invariant broken → record answer", dueCount: 2 },
-  { id: "fc-complexity-bs", patternSlug: "binary-search", type: "complexity", front: "Binary Search", back: "time O(log n), space O(1)" },
-  { id: "fc-pitfall-bfs", patternSlug: "bfs", type: "pitfall", front: "BFS marked visited too late", back: "mark visited on enqueue, not dequeue" },
-  { id: "fc-trigger-monostack", patternSlug: "monotonic-stack", type: "trigger", front: "next greater element", back: "monotonic (decreasing) stack of indices", dueCount: 1 },
-]
+/**
+ * Pattern flashcards (PRD §06) — the fast-retrieval layer. Generated from the
+ * authored pattern catalog so every pattern gets the four retrieval cards
+ * (trigger, template, complexity, pitfall) instead of a hand-picked few. Fronts
+ * are the cue; backs are what you must recall. No AI generation — pure mapping
+ * over the hand-written pattern data.
+ */
+export const seedFlashcards: Flashcard[] = seedPatterns.flatMap((pattern) => {
+  const cards: Flashcard[] = [
+    {
+      id: `fc-trigger-${pattern.slug}`,
+      patternSlug: pattern.slug,
+      type: "trigger",
+      front: pattern.trigger,
+      back: `Reach for ${pattern.name}.`,
+    },
+    {
+      id: `fc-template-${pattern.slug}`,
+      patternSlug: pattern.slug,
+      type: "template",
+      front: `Write the ${pattern.name} skeleton from memory.`,
+      back: pattern.templateCode,
+    },
+    {
+      id: `fc-complexity-${pattern.slug}`,
+      patternSlug: pattern.slug,
+      type: "complexity",
+      front: `${pattern.name}: typical time & space?`,
+      back: `time ${pattern.complexity.time}, space ${pattern.complexity.space}`,
+    },
+  ]
+  if (pattern.pitfalls[0]) {
+    cards.push({
+      id: `fc-pitfall-${pattern.slug}`,
+      patternSlug: pattern.slug,
+      type: "pitfall",
+      front: `${pattern.name}: the classic pitfall?`,
+      back: pattern.pitfalls.join(" "),
+    })
+  }
+  return cards
+})
 
 /** Conceptual + code errors surfaced on the dashboard (PRD §05 / Error Engine). */
 export const seedErrors: Pitfall[] = [

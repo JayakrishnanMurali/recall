@@ -67,7 +67,7 @@ function SessionRow({
         href={href}
         className={cn(
           "flex-1 truncate text-sm hover:text-primary",
-          resolved && "text-muted-foreground line-through decoration-border",
+          resolved && "text-muted-foreground line-through decoration-muted-foreground/60",
         )}
       >
         {item.title}

@@ -1,7 +1,37 @@
 import "server-only"
+import { fsrs, type Card } from "ts-fsrs"
 import type { createSupabaseServiceClient } from "@/lib/supabase/server"
 
 const gradeNum: Record<string, number> = { Again: 1, Hard: 2, Good: 3, Easy: 4 }
+
+/** Difficulty coverage weights — solving Hards proves more than solving Easys. */
+const difficultyWeight: Record<string, number> = { Easy: 1, Medium: 2, Hard: 3 }
+/** Weighted coverage needed for full coverage credit (≈ a Hard + two Mediums,
+ *  or a healthy mix — five Easys alone only reach half). */
+const COVERAGE_TARGET = 10
+
+const scheduler = fsrs()
+
+/**
+ * Current FSRS retrievability (0..1) of a stored card. Returns null when the
+ * card has no real schedule yet (e.g. fsrs_state '{}'). Defensive: never throws
+ * into the stats pipeline.
+ */
+function retrievabilityOf(fsrsState: unknown, now: Date): number | null {
+  if (
+    !fsrsState ||
+    typeof fsrsState !== "object" ||
+    !("due" in (fsrsState as Record<string, unknown>)) ||
+    !("stability" in (fsrsState as Record<string, unknown>))
+  ) {
+    return null
+  }
+  try {
+    return scheduler.get_retrievability(fsrsState as Card, now, false) as number
+  } catch {
+    return null
+  }
+}
 
 export interface PatternMasteryEntry {
   id: string
@@ -25,17 +55,21 @@ type SupabaseClient = ReturnType<typeof createSupabaseServiceClient>
 /**
  * Single source of truth for pattern mastery + readiness inputs (PRD §03), so
  * the dashboard, sheets, and pattern pages never disagree. Mastery per pattern =
- * 0.4·solved-coverage + 0.3·avg-recall-grade + 0.3·unaided-rate; 0 with no solves.
+ * 0.35·difficulty-weighted-coverage + 0.25·avg-recall-grade + 0.2·unaided-rate +
+ * 0.2·current-retention; 0 with no solves. The retention term means mastery
+ * decays as cards go overdue (the forgetting curve the whole app is built on),
+ * and coverage is weighted by difficulty so Easy-only farming can't max it out.
  */
 export async function computeMastery(supabase: SupabaseClient): Promise<MasterySnapshot> {
+  const now = new Date()
   const [{ data: patterns }, { data: problems }, { data: attempts }, { data: cards }] =
     await Promise.all([
       supabase.from("patterns").select("id, name, slug"),
-      supabase.from("problems").select("id, primary_pattern_id"),
+      supabase.from("problems").select("id, primary_pattern_id, difficulty"),
       supabase.from("attempts").select("problem_id, verdict, unaided"),
       supabase
         .from("cards")
-        .select("ref_id, last_grade")
+        .select("ref_id, last_grade, fsrs_state")
         .eq("ref_type", "problem"),
     ])
 
@@ -46,6 +80,9 @@ export async function computeMastery(supabase: SupabaseClient): Promise<MasteryS
   )
   const lastGradeByProblem = new Map(
     (cards ?? []).map((c) => [c.ref_id as string, c.last_grade as string | null]),
+  )
+  const retentionByProblem = new Map(
+    (cards ?? []).map((c) => [c.ref_id as string, retrievabilityOf(c.fsrs_state, now)]),
   )
 
   const unaidedPercent =
@@ -69,13 +106,32 @@ export async function computeMastery(supabase: SupabaseClient): Promise<MasteryS
     const unaidedRate = acceptedInPattern.length
       ? acceptedInPattern.filter((a) => a.unaided).length / acceptedInPattern.length
       : 0
+
+    // Difficulty-weighted coverage: a solved Hard is worth 3× a solved Easy.
+    const solvedWeight = solved.reduce(
+      (sum, p) => sum + (difficultyWeight[p.difficulty as string] ?? 1),
+      0,
+    )
+    const coverage = Math.min(1, solvedWeight / COVERAGE_TARGET)
+
+    // Current retention: average FSRS retrievability across solved cards. Decays
+    // toward 0 as reviews go overdue. Falls back to the recall grade when a card
+    // has no usable schedule yet, so a fresh solve isn't unfairly penalised.
+    const retentions = solved
+      .map((p) => retentionByProblem.get(p.id))
+      .filter((r): r is number => r !== null && r !== undefined)
+    const retention = retentions.length
+      ? retentions.reduce((a, b) => a + b, 0) / retentions.length
+      : avgGrade / 4
+
     const mastery =
       solved.length === 0
         ? 0
         : Math.round(
-            0.4 * Math.min(1, solved.length / 5) * 100 +
-              0.3 * (avgGrade / 4) * 100 +
-              0.3 * unaidedRate * 100,
+            0.35 * coverage * 100 +
+              0.25 * (avgGrade / 4) * 100 +
+              0.2 * unaidedRate * 100 +
+              0.2 * retention * 100,
           )
     return {
       id: pattern.id,

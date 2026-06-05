@@ -14,6 +14,11 @@ import {
   Timer,
   Focus,
   X,
+  PenLine,
+  FileText,
+  Lightbulb,
+  Lock,
+  BookOpenCheck,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -303,9 +308,24 @@ export function SolveWorkbench({
 
   const recordRun = useStruggleStore((state) => state.recordRun)
   const struggle = useStruggleStore((state) => state.byProblem[slug])
+  const solutionRevealed = struggle?.revealedTier === "solution"
   const markExpired = useAuthStore((state) => state.markExpired)
   const [captureOpen, setCaptureOpen] = useState(false)
   const [hadConceptualMiss, setHadConceptualMiss] = useState(false)
+
+  // Approach-first: the editor is gated until a plan is written (or the user
+  // deliberately skips it for this problem). State resets per problem via the
+  // render-time "reset on prop change" pattern (no effect, no cascading render).
+  const [activeTab, setActiveTab] = useState("desc")
+  const [approachWritten, setApproachWritten] = useState(false)
+  const [approachSkipped, setApproachSkipped] = useState(false)
+  const [gateSlug, setGateSlug] = useState(slug)
+  if (gateSlug !== slug) {
+    setGateSlug(slug)
+    setActiveTab("desc")
+    setApproachWritten(false)
+    setApproachSkipped(false)
+  }
 
   const baseSuggestedGrade: RecallGradeLabel =
     struggle?.revealedTier === "solution"
@@ -498,12 +518,26 @@ export function SolveWorkbench({
         </p>
       </div>
 
-      <Tabs defaultValue="desc" className="flex min-h-0 flex-1 flex-col">
+      <Tabs
+        value={activeTab}
+        onValueChange={setActiveTab}
+        className="flex min-h-0 flex-1 flex-col"
+      >
         <TabsList className="mx-4 mt-3 w-fit">
-          <TabsTrigger value="desc">Desc</TabsTrigger>
-          <TabsTrigger value="approach">Approach</TabsTrigger>
-          <TabsTrigger value="note">Note</TabsTrigger>
-          <TabsTrigger value="err">Err</TabsTrigger>
+          <TabsTrigger value="desc" className="gap-1.5">
+            <FileText className="size-3.5" aria-hidden /> Description
+          </TabsTrigger>
+          <TabsTrigger value="approach" className="gap-1.5">
+            <Lightbulb className="size-3.5" aria-hidden /> Approach
+          </TabsTrigger>
+          <TabsTrigger value="solution" className="gap-1.5">
+            {solutionRevealed ? (
+              <BookOpenCheck className="size-3.5" aria-hidden />
+            ) : (
+              <Lock className="size-3.5" aria-hidden />
+            )}{" "}
+            Solution
+          </TabsTrigger>
         </TabsList>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm">
@@ -529,32 +563,63 @@ export function SolveWorkbench({
               descriptionHtml={liveProblem?.contentHtml}
               code={code}
               onConceptualMiss={() => setHadConceptualMiss(true)}
+              onApproachChange={setApproachWritten}
             />
           </TabsContent>
-          <TabsContent value="note" className="mt-0 text-muted-foreground">
-            Recall note + old solution diff appear here on review.
-          </TabsContent>
-          <TabsContent value="err" className="mt-0 text-muted-foreground">
-            Failed submissions and conceptual misses for this problem.
+          <TabsContent value="solution" className="mt-0">
+            <p className="mb-1 text-xs text-muted-foreground">
+              Earn help by struggling first. Each rung unlocks with time and effort —
+              using any of them means this solve no longer counts as unaided.
+            </p>
+            <StruggleGates
+              difficulty={problem.difficulty}
+              elapsedSeconds={elapsed}
+              runAttempts={struggle?.runAttempts ?? 0}
+              failedRuns={struggle?.failedRuns ?? 0}
+              budgetMinutes={budgetMinutes}
+              revealedTier={struggle?.revealedTier ?? null}
+              pattern={pattern}
+              onReveal={handleReveal}
+            />
           </TabsContent>
         </div>
-
-        <StruggleGates
-          difficulty={problem.difficulty}
-          elapsedSeconds={elapsed}
-          runAttempts={struggle?.runAttempts ?? 0}
-          failedRuns={struggle?.failedRuns ?? 0}
-          budgetMinutes={budgetMinutes}
-          revealedTier={struggle?.revealedTier ?? null}
-          pattern={pattern}
-          onReveal={handleReveal}
-        />
       </Tabs>
     </div>
   )
 
+  const showProblem = layout.preset !== "editor-only"
+  const showEditor = layout.preset !== "problem-only"
+  const isSplit = showProblem && showEditor
+  const groupOrientation: "horizontal" | "vertical" =
+    layout.preset === "split-horizontal" ? "vertical" : "horizontal"
+
+  // Only gate when the Approach tab is reachable (i.e. the problem panel shows).
+  const approachGateActive = showProblem && !approachWritten && !approachSkipped
+
   const editorPanel = (
-    <div className="flex h-full flex-col bg-[#0c0f0e]">
+    <div className="relative flex h-full flex-col bg-[#0c0f0e]">
+      {approachGateActive ? (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-[#0c0f0e]/95 px-8 text-center backdrop-blur-sm">
+          <span className="flex size-12 items-center justify-center rounded-full bg-primary/10">
+            <PenLine className="size-6 text-primary" aria-hidden />
+          </span>
+          <div>
+            <p className="text-base font-medium">State your approach first</p>
+            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+              Articulate the plan before you write code — the habit that separates a pass
+              from a fumble. A sentence or two is enough.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" onClick={() => setActiveTab("approach")}>
+              <PenLine className="size-3.5" aria-hidden /> Write approach
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setApproachSkipped(true)}>
+              Skip for now
+            </Button>
+          </div>
+        </div>
+      ) : null}
       <div className="min-h-0 flex-1">
         <CodeEditor
           value={code}
@@ -626,12 +691,6 @@ export function SolveWorkbench({
       </div>
     </div>
   )
-
-  const showProblem = layout.preset !== "editor-only"
-  const showEditor = layout.preset !== "problem-only"
-  const isSplit = showProblem && showEditor
-  const groupOrientation: "horizontal" | "vertical" =
-    layout.preset === "split-horizontal" ? "vertical" : "horizontal"
 
   return (
     <>

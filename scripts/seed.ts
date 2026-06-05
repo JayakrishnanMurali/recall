@@ -8,6 +8,7 @@ import { createClient } from "@supabase/supabase-js"
 import { seedPatterns } from "../lib/seed/patterns"
 import { seedProblems, seedSheets } from "../lib/seed/sheets"
 import { seedFlashcards } from "../lib/seed/dashboard"
+import { seedCompanies, seedCompanyProblems } from "../lib/seed/companies"
 
 process.loadEnvFile(".env.local")
 // Node 20 has no global WebSocket, which supabase-js's realtime client needs.
@@ -114,6 +115,32 @@ async function main() {
     if (error) throw error
   }
   console.log(`flashcards: ${allFlashcards?.length}, flashcard cards ensured`)
+
+  // Companies + problem associations (curated FAANG starter set).
+  const { error: companyError } = await supabase
+    .from("companies")
+    .upsert(seedCompanies, { onConflict: "slug" })
+  if (companyError) throw companyError
+  const { data: companyRows } = await supabase.from("companies").select("id, slug")
+  const companyIdBySlug = new Map((companyRows ?? []).map((r) => [r.slug, r.id]))
+
+  const companyLinks = Object.entries(seedCompanyProblems).flatMap(
+    ([companySlug, assocs]) =>
+      assocs
+        .map(([problemSlug, frequency, recency]) => ({
+          company_id: companyIdBySlug.get(companySlug)!,
+          problem_id: problemIdBySlug.get(problemSlug)!,
+          frequency,
+          recency,
+        }))
+        // Skip associations whose problem isn't in the seeded catalog.
+        .filter((row) => row.company_id && row.problem_id),
+  )
+  const { error: linkError } = await supabase
+    .from("problem_companies")
+    .upsert(companyLinks, { onConflict: "company_id,problem_id" })
+  if (linkError) throw linkError
+  console.log(`companies: ${companyRows?.length}, company links: ${companyLinks.length}`)
 
   console.log("✓ seed complete")
 }

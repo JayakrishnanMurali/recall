@@ -73,7 +73,15 @@ export function StruggleGates({
     nudgeUsed && (elapsedSeconds >= nudgeBudget + 600 || failedRuns >= 2)
   const hintUsed = revealed >= tierRank.hint
   const solutionTimeReady = difficulty !== "Hard" || elapsedSeconds >= 5400
-  const solutionUnlocked = hintUsed
+  // The solution is gated behind real additional effort after the hint, not just
+  // taking the hint: a Hard needs 90 min or 3 failed runs; others need 10 min
+  // past the nudge budget or 2 failed runs. The "I'm stuck" confirm is still an
+  // explicit, deliberate final step on top of this.
+  const solutionEffortMet =
+    difficulty === "Hard"
+      ? elapsedSeconds >= 5400 || failedRuns >= 3
+      : elapsedSeconds >= nudgeBudget + 600 || failedRuns >= 2
+  const solutionUnlocked = hintUsed && solutionEffortMet
 
   function openTier(tier: GateTier) {
     if (tier === "nudge") {
@@ -128,7 +136,15 @@ export function StruggleGates({
           icon={<BookOpen className="size-3" aria-hidden />}
           unlocked={solutionUnlocked}
           used={revealed >= tierRank.solution}
-          lockedHint={!hintUsed ? "after hint" : undefined}
+          lockedHint={
+            !hintUsed
+              ? "after hint"
+              : !solutionEffortMet
+                ? difficulty === "Hard"
+                  ? "90 min / 3 fails"
+                  : "+10 min / 2 fails"
+                : undefined
+          }
           warn={!solutionTimeReady}
           onClick={() => openTier("solution")}
         />

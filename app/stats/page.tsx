@@ -2,8 +2,6 @@
 
 import { useQuery } from "@tanstack/react-query"
 import {
-  Bar,
-  BarChart,
   CartesianGrid,
   Line,
   LineChart,
@@ -18,6 +16,9 @@ import {
 } from "recharts"
 import { PageContainer } from "@/components/page-container"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { PlanPacing } from "@/components/stats/plan-pacing"
+import { ErrorsBoard, type ErrorEntry } from "@/components/errors/errors-board"
 import { apiFetch } from "@/lib/api"
 import { palette } from "@/lib/theme/tokens"
 import { useSettingsStore } from "@/lib/stores/settings-store"
@@ -63,17 +64,31 @@ export default function StatsPage() {
     queryKey: ["stats", sheet],
     queryFn: () => apiFetch<Stats>(`/api/stats?sheet=${sheet}`),
   })
+  const { data: errorsData } = useQuery({
+    queryKey: ["errors"],
+    queryFn: () => apiFetch<{ errors: ErrorEntry[] }>("/api/errors"),
+  })
 
   const radarData = [...(data?.patternMastery ?? [])]
     .sort((a, b) => b.mastery - a.mastery)
     .slice(0, 8)
-  const maxError = Math.max(1, ...(data?.errorCounts ?? []).map((e) => e.count))
+  const errorTotal = errorsData?.errors.length ?? 0
 
   return (
     <PageContainer
       title="Stats"
       description="Your honest readiness, with unaided % so it can't be inflated by peeking."
     >
+      <Tabs defaultValue="overview">
+        <TabsList className="mb-5">
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="errors">Errors{errorTotal ? ` · ${errorTotal}` : ""}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview" className="mt-0">
+      <div className="mb-4">
+        <PlanPacing solved={data?.solved ?? 0} total={data?.total ?? 0} />
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Readiness" value={`${data?.readiness ?? 0}`} sub="/ 100" accent />
         <StatCard label="Streak" value={`🔥 ${data?.streak ?? 0}`} sub="days" />
@@ -136,29 +151,6 @@ export default function StatsPage() {
 
       <Card className="mt-4">
         <CardHeader>
-          <CardTitle className="text-sm">Error classes</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {(data?.errorCounts ?? []).length === 0 ? (
-            <p className="text-sm text-muted-foreground">No errors logged yet.</p>
-          ) : (
-            <div className="h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data?.errorCounts ?? []}>
-                  <CartesianGrid stroke={palette.border} vertical={false} />
-                  <XAxis dataKey="class" tick={{ fill: palette.foregroundMuted, fontSize: 10 }} />
-                  <YAxis allowDecimals={false} domain={[0, maxError]} tick={{ fill: palette.foregroundMuted, fontSize: 10 }} width={24} />
-                  <Bar dataKey="count" fill={palette.accent} radius={[4, 4, 0, 0]} />
-                  <Tooltip contentStyle={tooltipStyle} cursor={{ fill: palette.border }} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card className="mt-4">
-        <CardHeader>
           <CardTitle className="text-sm">Mock interviews</CardTitle>
         </CardHeader>
         <CardContent>
@@ -218,6 +210,12 @@ export default function StatsPage() {
           </div>
         </CardContent>
       </Card>
+        </TabsContent>
+
+        <TabsContent value="errors" className="mt-0">
+          <ErrorsBoard errors={errorsData?.errors ?? []} />
+        </TabsContent>
+      </Tabs>
     </PageContainer>
   )
 }

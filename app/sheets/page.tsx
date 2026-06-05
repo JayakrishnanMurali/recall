@@ -1,5 +1,6 @@
 import { PageContainer } from "@/components/page-container"
-import { SheetsBoard, type SheetView } from "@/components/sheets/sheets-board"
+import { BrowseTabs } from "@/components/sheets/browse-tabs"
+import { type SheetView } from "@/components/sheets/sheets-board"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
 import type { Difficulty } from "@/lib/types"
 
@@ -54,10 +55,10 @@ export default async function SheetsPage() {
 
   return (
     <PageContainer
-      title="Sheets"
-      description="Pick your active sheet. It feeds the new problems in your daily session."
+      title="Browse"
+      description="Your sheets feed the daily session; companies are a free-time practice set. Pick anything to solve."
     >
-      <SheetsBoard sheets={sheetViews} />
+      <BrowseTabs sheets={sheetViews} />
     </PageContainer>
   )
 }

@@ -1,9 +1,10 @@
 "use client"
 
+import Link from "next/link"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { useQuery, useMutation } from "@tanstack/react-query"
-import { Sparkles, Clock, RotateCcw } from "lucide-react"
+import { Sparkles, Clock, RotateCcw, Layers } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
@@ -136,11 +137,18 @@ export default function ReviewPage() {
       title="Review"
       description="Active recall. The card opens blank; retrieve from memory before revealing."
       actions={
-        items.length > 0 && !done ? (
-          <span className="font-mono text-sm text-muted-foreground">
-            {index + 1} / {items.length}
-          </span>
-        ) : null
+        <div className="flex items-center gap-3">
+          {items.length > 0 && !done ? (
+            <span className="font-mono text-sm text-muted-foreground">
+              {index + 1} / {items.length}
+            </span>
+          ) : null}
+          <Button asChild size="sm" variant="outline">
+            <Link href="/flashcards">
+              <Layers className="size-3.5" aria-hidden /> Manage cards
+            </Link>
+          </Button>
+        </div>
       }
     >
       <div className="mx-auto max-w-xl">
