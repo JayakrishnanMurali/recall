@@ -1,9 +1,11 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { toast } from "sonner"
 import { PageContainer } from "@/components/page-container"
 import { Card } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
+import { Input } from "@/components/ui/input"
 import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { Button } from "@/components/ui/button"
@@ -14,6 +16,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import {
   defaultSettings,
   useSettingsStore,
@@ -31,26 +41,33 @@ const SECTIONS = [
   { id: "editor", label: "Editor" },
   { id: "leetcode", label: "LeetCode" },
   { id: "general", label: "General" },
+  { id: "danger", label: "Danger zone" },
 ] as const
 
-/** Highlights the nav entry for whichever section is in view. */
+/** Highlights the nav entry for whichever section is in view (handles bottom). */
 function useActiveSection() {
   const [active, setActive] = useState<string>(SECTIONS[0].id)
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
-        if (visible[0]) setActive(visible[0].target.id)
-      },
-      { rootMargin: "-72px 0px -55% 0px", threshold: 0 },
-    )
-    SECTIONS.forEach((section) => {
-      const el = document.getElementById(section.id)
-      if (el) observer.observe(el)
-    })
-    return () => observer.disconnect()
+    const onScroll = () => {
+      const threshold = 130
+      let current: string = SECTIONS[0].id
+      for (const section of SECTIONS) {
+        const el = document.getElementById(section.id)
+        if (el && el.getBoundingClientRect().top <= threshold) current = section.id
+      }
+      const scroller = document.scrollingElement ?? document.documentElement
+      if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 8) {
+        current = SECTIONS[SECTIONS.length - 1].id // pinned to last when at the bottom
+      }
+      setActive(current)
+    }
+    onScroll()
+    window.addEventListener("scroll", onScroll, { passive: true })
+    window.addEventListener("resize", onScroll)
+    return () => {
+      window.removeEventListener("scroll", onScroll)
+      window.removeEventListener("resize", onScroll)
+    }
   }, [])
   return active
 }
@@ -59,20 +76,33 @@ function Section({
   id,
   title,
   description,
+  destructive,
   children,
 }: {
   id: string
   title: string
   description: string
+  destructive?: boolean
   children: React.ReactNode
 }) {
   return (
     <section id={id} className="scroll-mt-20">
       <div className="mb-3">
-        <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+        <h2 className={cn("text-base font-semibold tracking-tight", destructive && "text-destructive")}>
+          {title}
+        </h2>
         <p className="text-sm text-muted-foreground">{description}</p>
       </div>
-      <Card className="divide-y divide-border px-5 py-0">{children}</Card>
+      <Card
+        className={cn(
+          "px-5 py-0",
+          destructive
+            ? "divide-y divide-destructive/20 bg-destructive/[0.04] ring-destructive/30"
+            : "divide-y divide-border",
+        )}
+      >
+        {children}
+      </Card>
     </section>
   )
 }
@@ -103,11 +133,34 @@ export default function SettingsPage() {
   const markExpired = useAuthStore((state) => state.markExpired)
   const activeSection = useActiveSection()
 
-  // Render defaults until the persisted store rehydrates, so SSR and the first
-  // client paint match (avoids hydration drift without any skeleton).
   const [hydrated, setHydrated] = useState(false)
   useEffect(() => setHydrated(true), [])
   const settings = hydrated ? store : defaultSettings
+
+  const [confirmSettings, setConfirmSettings] = useState(false)
+  const [confirmProgress, setConfirmProgress] = useState(false)
+  const [resetting, setResetting] = useState(false)
+
+  async function handleResetProgress() {
+    setResetting(true)
+    try {
+      const res = await fetch("/api/reset", { method: "POST" })
+      if (!res.ok) throw new Error()
+      toast.success("Progress wiped. Starting fresh.")
+      setConfirmProgress(false)
+      setTimeout(() => window.location.assign("/"), 600)
+    } catch {
+      toast.error("Couldn't reset progress. Try again.")
+      setResetting(false)
+    }
+  }
+
+  function updateRatio(index: 0 | 1 | 2, raw: string) {
+    const value = Math.max(0, Math.min(100, Number(raw) || 0))
+    const next = [...settings.reviewNewWeakRatio] as [number, number, number]
+    next[index] = value
+    store.update({ reviewNewWeakRatio: next })
+  }
 
   return (
     <PageContainer
@@ -115,7 +168,6 @@ export default function SettingsPage() {
       description="Tune sessions, scheduling, the editor, and your LeetCode connection."
     >
       <div className="flex gap-10">
-        {/* Sticky in-page nav */}
         <nav className="sticky top-20 hidden h-fit w-44 shrink-0 lg:block">
           <ul className="space-y-1">
             {SECTIONS.map((section) => (
@@ -127,6 +179,7 @@ export default function SettingsPage() {
                     activeSection === section.id
                       ? "bg-accent font-medium text-foreground"
                       : "text-muted-foreground hover:text-foreground",
+                    section.id === "danger" && activeSection === section.id && "text-destructive",
                   )}
                 >
                   {section.label}
@@ -134,68 +187,56 @@ export default function SettingsPage() {
               </li>
             ))}
           </ul>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="mt-4 w-full justify-start text-muted-foreground"
-            onClick={() => store.reset()}
-          >
-            Reset to defaults
-          </Button>
         </nav>
 
-        {/* Sections */}
-        <div className="min-w-0 max-w-2xl flex-1 space-y-10">
-          <Section
-            id="session"
-            title="Daily session"
-            description="How your Today queue is composed each day."
-          >
-            <Row label="Active sheet" hint="Feeds the new problems in your session.">
-              <Select
-                value={settings.activeSheetSlug}
-                onValueChange={(value) => store.update({ activeSheetSlug: value })}
-              >
+        <div className="min-w-0 max-w-2xl flex-1 space-y-10 pb-24">
+          <Section id="session" title="Daily session" description="How your Today queue is composed each day.">
+            <Row label="Active sheet" hint="Feeds the new problems. Applies to your next session.">
+              <Select value={settings.activeSheetSlug} onValueChange={(v) => store.update({ activeSheetSlug: v })}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {seedSheets.map((sheet) => (
-                    <SelectItem key={sheet.slug} value={sheet.slug}>
-                      {sheet.name}
-                    </SelectItem>
+                    <SelectItem key={sheet.slug} value={sheet.slug}>{sheet.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </Row>
-            <Row label="Session size" hint="Items composed each day.">
+            <Row label="Session size" hint="Items per day. Applies to your next session.">
               <Slider
                 min={3}
                 max={12}
                 step={1}
                 value={[settings.dailySessionSize]}
-                onValueChange={([value]) => store.update({ dailySessionSize: value })}
+                onValueChange={([v]) => store.update({ dailySessionSize: v })}
                 className="flex-1"
               />
               <span className="w-6 text-right font-mono text-sm">{settings.dailySessionSize}</span>
             </Row>
-            <Row label="Review / new / weak mix" hint="The blend of due, fresh, and weak-pattern items.">
-              <span className="font-mono text-sm text-muted-foreground">
-                {settings.reviewNewWeakRatio.join(" / ")}
-              </span>
+            <Row label="Review / new / weak mix" hint="Percent blend, applied to your next session.">
+              <div className="flex items-center gap-1.5">
+                {([0, 1, 2] as const).map((index) => (
+                  <Input
+                    key={index}
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={settings.reviewNewWeakRatio[index]}
+                    onChange={(event) => updateRatio(index, event.target.value)}
+                    className="w-14 text-center font-mono text-xs"
+                  />
+                ))}
+              </div>
             </Row>
           </Section>
 
-          <Section
-            id="reviews"
-            title="Reviews"
-            description="Spaced repetition with FSRS."
-          >
+          <Section id="reviews" title="Reviews" description="Spaced repetition with FSRS.">
             <Row label="Target retention" hint="How well you want to remember at review time.">
               <Slider
                 min={0.8}
                 max={0.97}
                 step={0.01}
                 value={[settings.targetRetention]}
-                onValueChange={([value]) => store.update({ targetRetention: value })}
+                onValueChange={([v]) => store.update({ targetRetention: v })}
                 className="flex-1"
               />
               <span className="w-10 text-right font-mono text-sm">
@@ -205,16 +246,12 @@ export default function SettingsPage() {
             <Row label="Auto-suggest recall grade" hint="Pre-fill the grade from your attempt signals.">
               <Switch
                 checked={settings.autoSuggestGrade}
-                onCheckedChange={(checked) => store.update({ autoSuggestGrade: checked })}
+                onCheckedChange={(c) => store.update({ autoSuggestGrade: c })}
               />
             </Row>
           </Section>
 
-          <Section
-            id="struggle"
-            title="Struggle gates"
-            description="Active minutes before a nudge unlocks, by difficulty."
-          >
+          <Section id="struggle" title="Struggle gates" description="Active minutes before a nudge unlocks, by difficulty.">
             {(["easy", "medium", "hard"] as const).map((level) => (
               <Row key={level} label={`${level[0].toUpperCase()}${level.slice(1)} budget`}>
                 <Slider
@@ -222,10 +259,8 @@ export default function SettingsPage() {
                   max={90}
                   step={5}
                   value={[settings.gateBudgetsMinutes[level]]}
-                  onValueChange={([value]) =>
-                    store.update({
-                      gateBudgetsMinutes: { ...settings.gateBudgetsMinutes, [level]: value },
-                    })
+                  onValueChange={([v]) =>
+                    store.update({ gateBudgetsMinutes: { ...settings.gateBudgetsMinutes, [level]: v } })
                   }
                   className="flex-1"
                 />
@@ -243,29 +278,21 @@ export default function SettingsPage() {
                 max={20}
                 step={1}
                 value={[settings.editor.fontSize]}
-                onValueChange={([value]) => store.updateEditor({ fontSize: value })}
+                onValueChange={([v]) => store.updateEditor({ fontSize: v })}
                 className="flex-1"
               />
               <span className="w-10 text-right font-mono text-sm">{settings.editor.fontSize}px</span>
             </Row>
             <Row label="Tab width">
-              <Select
-                value={String(settings.editor.tabWidth)}
-                onValueChange={(value) => store.updateEditor({ tabWidth: Number(value) })}
-              >
+              <Select value={String(settings.editor.tabWidth)} onValueChange={(v) => store.updateEditor({ tabWidth: Number(v) })}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {[2, 4, 8].map((width) => (
-                    <SelectItem key={width} value={String(width)}>{width} spaces</SelectItem>
-                  ))}
+                  {[2, 4, 8].map((w) => <SelectItem key={w} value={String(w)}>{w} spaces</SelectItem>)}
                 </SelectContent>
               </Select>
             </Row>
             <Row label="Layout preset" hint="Default split for the Solve view.">
-              <Select
-                value={settings.solveLayoutPreset}
-                onValueChange={(value) => store.update({ solveLayoutPreset: value as SolveLayoutPreset })}
-              >
+              <Select value={settings.solveLayoutPreset} onValueChange={(v) => store.update({ solveLayoutPreset: v as SolveLayoutPreset })}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="split-vertical">Split vertical</SelectItem>
@@ -275,7 +302,7 @@ export default function SettingsPage() {
                 </SelectContent>
               </Select>
             </Row>
-            <Row label="Vim mode">
+            <Row label="Vim mode" hint="Vim keybindings in the editor.">
               <Switch checked={settings.editor.vimMode} onCheckedChange={(c) => store.updateEditor({ vimMode: c })} />
             </Row>
             <Row label="Minimap">
@@ -294,18 +321,13 @@ export default function SettingsPage() {
               </span>
             </Row>
             <Row label="Re-authenticate" hint="Paste a fresh session + csrf cookie.">
-              <Button variant="outline" size="sm" onClick={() => markExpired()}>
-                Open cookie dialog
-              </Button>
+              <Button variant="outline" size="sm" onClick={() => markExpired()}>Open cookie dialog</Button>
             </Row>
           </Section>
 
-          <Section id="general" title="General" description="Validation, reminders, and appearance.">
+          <Section id="general" title="General" description="Validation preferences.">
             <Row label="Validation LLM" hint="Where the clipboard prompts tell you to paste.">
-              <Select
-                value={settings.validationLlm}
-                onValueChange={(value) => store.update({ validationLlm: value as ValidationLlm })}
-              >
+              <Select value={settings.validationLlm} onValueChange={(v) => store.update({ validationLlm: v as ValidationLlm })}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Claude">Claude</SelectItem>
@@ -314,34 +336,66 @@ export default function SettingsPage() {
                 </SelectContent>
               </Select>
             </Row>
-            <Row label="Daily reminder">
-              <Select
-                value={settings.dailyReminderTime}
-                onValueChange={(value) => store.update({ dailyReminderTime: value })}
-              >
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {["08:00", "09:00", "12:00", "18:00", "21:00"].map((time) => (
-                    <SelectItem key={time} value={time}>{time}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Row>
-            <Row label="Dark theme" hint="Recall is dark by default.">
-              <Switch
-                checked={settings.theme === "dark"}
-                onCheckedChange={(checked) => store.update({ theme: checked ? "dark" : "light" })}
-              />
-            </Row>
           </Section>
 
-          <div className="lg:hidden">
-            <Button variant="outline" size="sm" onClick={() => store.reset()}>
-              Reset to defaults
-            </Button>
-          </div>
+          <Section id="danger" title="Danger zone" description="Destructive actions. These can't be undone." destructive>
+            <Row label="Reset settings" hint="Restore every setting above to its default.">
+              <Button variant="outline" size="sm" onClick={() => setConfirmSettings(true)}>
+                Reset settings
+              </Button>
+            </Row>
+            <Row label="Reset progress" hint="Wipe all attempts, cards, notes, errors, and sessions. Stats, heatmap, and streak reset too.">
+              <Button variant="destructive" size="sm" onClick={() => setConfirmProgress(true)}>
+                Reset progress
+              </Button>
+            </Row>
+          </Section>
         </div>
       </div>
+
+      <Dialog open={confirmSettings} onOpenChange={setConfirmSettings}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reset settings?</DialogTitle>
+            <DialogDescription>
+              Every setting returns to its default. Your progress and stats are untouched.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setConfirmSettings(false)}>Cancel</Button>
+            <Button
+              onClick={() => {
+                store.reset()
+                setConfirmSettings(false)
+                toast.success("Settings reset to defaults.")
+              }}
+            >
+              Reset settings
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmProgress} onOpenChange={(open) => !resetting && setConfirmProgress(open)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reset all progress?</DialogTitle>
+            <DialogDescription>
+              This wipes every attempt, review card, note, error, and session. Your stats,
+              heatmap, and streak reset to zero. The problem catalog and your LeetCode
+              connection stay. This can&apos;t be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setConfirmProgress(false)} disabled={resetting}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={handleResetProgress} disabled={resetting}>
+              {resetting ? "Resetting…" : "Yes, wipe everything"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </PageContainer>
   )
 }

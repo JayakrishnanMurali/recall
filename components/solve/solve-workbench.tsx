@@ -257,8 +257,13 @@ export function SolveWorkbench({
   const containerRef = useRef<HTMLDivElement>(null)
   const slug = problem.lcSlug
 
+  const gateBudgets = useSettingsStore((state) => state.gateBudgetsMinutes)
+  const editorPrefs = useSettingsStore((state) => state.editor)
+  const defaultPreset = useSettingsStore((state) => state.solveLayoutPreset)
+
+  // Per-problem layout if set, otherwise the preset from Settings.
   const layout = useEditorStore((state) => state.layouts[slug]) ?? {
-    preset: "split-vertical" as SolveLayoutPreset,
+    preset: defaultPreset,
     splitPercent: 45,
     fullscreen: false,
     zen: false,
@@ -267,9 +272,6 @@ export function SolveWorkbench({
   const buffer = useEditorStore((state) => state.buffers[slug])
   const setCode = useEditorStore((state) => state.setCode)
   const updateLayout = useEditorStore((state) => state.updateLayout)
-
-  const gateBudgets = useSettingsStore((state) => state.gateBudgetsMinutes)
-  const editorPrefs = useSettingsStore((state) => state.editor)
 
   const [timerStopped, setTimerStopped] = useState(false)
   const elapsed = useActiveTimer(!timerStopped)
@@ -561,6 +563,7 @@ export function SolveWorkbench({
           tabWidth={editorPrefs.tabWidth}
           minimap={editorPrefs.minimap}
           wordWrap={editorPrefs.wordWrap}
+          vimMode={editorPrefs.vimMode}
         />
       </div>
 
