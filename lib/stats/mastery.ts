@@ -6,9 +6,9 @@ const gradeNum: Record<string, number> = { Again: 1, Hard: 2, Good: 3, Easy: 4 }
 
 /** Difficulty coverage weights — solving Hards proves more than solving Easys. */
 const difficultyWeight: Record<string, number> = { Easy: 1, Medium: 2, Hard: 3 }
-/** Weighted coverage needed for full coverage credit (≈ a Hard + two Mediums,
- *  or a healthy mix — five Easys alone only reach half). */
-const COVERAGE_TARGET = 10
+/** Weighted coverage for full credit, but capped at what the pattern offers.
+ *  ≈ four Mediums, or a Hard + a few Mediums. Easy-only solves barely move it. */
+const COVERAGE_TARGET = 8
 
 const scheduler = fsrs()
 
@@ -107,12 +107,18 @@ export async function computeMastery(supabase: SupabaseClient): Promise<MasteryS
       ? acceptedInPattern.filter((a) => a.unaided).length / acceptedInPattern.length
       : 0
 
-    // Difficulty-weighted coverage: a solved Hard is worth 3× a solved Easy.
+    // Difficulty-weighted coverage, measured against what the pattern actually
+    // offers (capped at COVERAGE_TARGET) so Easy-only solves can't fill the bar.
     const solvedWeight = solved.reduce(
       (sum, p) => sum + (difficultyWeight[p.difficulty as string] ?? 1),
       0,
     )
-    const coverage = Math.min(1, solvedWeight / COVERAGE_TARGET)
+    const availableWeight = problemsInPattern.reduce(
+      (sum, p) => sum + (difficultyWeight[p.difficulty as string] ?? 1),
+      0,
+    )
+    const coverageTarget = Math.min(COVERAGE_TARGET, availableWeight)
+    const coverage = coverageTarget > 0 ? Math.min(1, solvedWeight / coverageTarget) : 0
 
     // Current retention: average FSRS retrievability across solved cards. Decays
     // toward 0 as reviews go overdue. Falls back to the recall grade when a card
@@ -124,22 +130,21 @@ export async function computeMastery(supabase: SupabaseClient): Promise<MasteryS
       ? retentions.reduce((a, b) => a + b, 0) / retentions.length
       : avgGrade / 4
 
-    const mastery =
-      solved.length === 0
-        ? 0
-        : Math.round(
-            0.35 * coverage * 100 +
-              0.25 * (avgGrade / 4) * 100 +
-              0.2 * unaidedRate * 100 +
-              0.2 * retention * 100,
-          )
+    // Quality of the solves you DID make (0..1): recall grade, unaided rate, and
+    // current retention.
+    const quality = 0.4 * (avgGrade / 4) + 0.3 * unaidedRate + 0.3 * retention
+
+    // Mastery = coverage GATED by quality (multiplicative), not an additive blend.
+    // A couple of clean Easy solves give low coverage → low mastery, no matter how
+    // clean. You need real breadth across difficulties AND quality to climb.
+    const mastery = solved.length === 0 ? 0 : Math.round(coverage * quality * 100)
     return {
       id: pattern.id,
       name: pattern.name,
       slug: pattern.slug,
       mastery,
       solved: solved.length,
-      ready: mastery >= 80 && solved.length >= 5,
+      ready: mastery >= 80 && solvedWeight >= 6,
     }
   })
 

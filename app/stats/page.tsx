@@ -14,6 +14,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
+import { Flame, type LucideIcon } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -46,12 +47,32 @@ const tooltipStyle = {
   fontSize: 12,
 }
 
-function StatCard({ label, value, sub, accent }: { label: string; value: string; sub?: string; accent?: boolean }) {
+function StatCard({
+  label,
+  value,
+  sub,
+  accent,
+  icon: Icon,
+}: {
+  label: string
+  value: string
+  sub?: string
+  accent?: boolean
+  icon?: LucideIcon
+}) {
   return (
     <Card>
       <CardContent className="py-5">
         <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">{label}</p>
-        <p className={cn("mt-1 text-3xl font-semibold tracking-tight", accent && "text-primary")}>{value}</p>
+        <p
+          className={cn(
+            "mt-1 flex items-center gap-1.5 text-3xl font-semibold tracking-tight",
+            accent && "text-primary",
+          )}
+        >
+          {Icon ? <Icon className="size-6 text-primary" aria-hidden /> : null}
+          {value}
+        </p>
         {sub ? <p className="mt-1 text-xs text-muted-foreground">{sub}</p> : null}
       </CardContent>
     </Card>
@@ -91,7 +112,7 @@ export default function StatsPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Readiness" value={`${data?.readiness ?? 0}`} sub="/ 100" accent />
-        <StatCard label="Streak" value={`🔥 ${data?.streak ?? 0}`} sub="days" />
+        <StatCard label="Streak" value={`${data?.streak ?? 0}`} sub="days" icon={Flame} />
         <StatCard label="Unaided %" value={`${data?.unaidedPercent ?? 100}%`} sub="of solves cold" />
         <StatCard label="Solved" value={`${data?.solved ?? 0}`} sub={`/ ${data?.total ?? 0}`} />
       </div>
