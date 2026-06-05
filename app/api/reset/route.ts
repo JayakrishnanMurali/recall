@@ -31,5 +31,18 @@ export async function POST() {
     }
   }
 
+  // A clean slate still has flashcards due for review — recreate their cards.
+  const { data: flashcards } = await supabase.from("flashcards").select("id")
+  if (flashcards?.length) {
+    await supabase.from("cards").insert(
+      flashcards.map((f) => ({
+        ref_type: "flashcard" as const,
+        ref_id: f.id,
+        due_at: new Date().toISOString(),
+        fsrs_state: {},
+      })),
+    )
+  }
+
   return NextResponse.json({ ok: true })
 }

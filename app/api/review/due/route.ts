@@ -12,13 +12,23 @@ export async function GET() {
 
   const { data: dueCards } = await supabase
     .from("cards")
-    .select("id, ref_id, due_at")
+    .select("id, ref_id, due_at, fsrs_state")
     .eq("ref_type", "flashcard")
     .lte("due_at", nowIso)
     .order("due_at", { ascending: true })
 
+  // The soonest card coming due (so the caught-up screen can say "back in ~6m").
+  const { data: upcoming } = await supabase
+    .from("cards")
+    .select("due_at")
+    .eq("ref_type", "flashcard")
+    .gt("due_at", nowIso)
+    .order("due_at", { ascending: true })
+    .limit(1)
+  const nextDueAt = upcoming?.[0]?.due_at ?? null
+
   const cards = dueCards ?? []
-  if (cards.length === 0) return NextResponse.json({ items: [] })
+  if (cards.length === 0) return NextResponse.json({ items: [], nextDueAt })
 
   const flashcardIds = cards.map((card) => card.ref_id)
   const { data: flashcards } = await supabase
@@ -38,9 +48,10 @@ export async function GET() {
         front: flashcard.front,
         back: flashcard.back,
         patternName: pattern?.name ?? null,
+        fsrsState: card.fsrs_state ?? null,
       }
     })
     .filter(Boolean)
 
-  return NextResponse.json({ items })
+  return NextResponse.json({ items, nextDueAt })
 }

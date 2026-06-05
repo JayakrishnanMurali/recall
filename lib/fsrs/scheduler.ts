@@ -55,6 +55,45 @@ export function reviewCard(
   return { card: next, dueAt: dueDate.toISOString(), intervalDays }
 }
 
+/**
+ * Previews the next interval for every grade (Anki-style hints under the grade
+ * buttons), without committing the review.
+ */
+export function previewIntervals(
+  existingState: unknown | null,
+  targetRetention = 0.9,
+  now: Date = new Date(),
+): Record<RecallGradeLabel, string> {
+  const scheduler = fsrs(generatorParameters({ request_retention: targetRetention }))
+  const hasState =
+    existingState !== null &&
+    typeof existingState === "object" &&
+    "due" in (existingState as Record<string, unknown>)
+  const card: Card = hasState ? (existingState as Card) : createEmptyCard(now)
+  const preview = scheduler.repeat(card, now)
+  const labels: RecallGradeLabel[] = ["Again", "Hard", "Good", "Easy"]
+  const ratings: Grade[] = [Rating.Again, Rating.Hard, Rating.Good, Rating.Easy]
+  const out = {} as Record<RecallGradeLabel, string>
+  labels.forEach((label, index) => {
+    const due = new Date(preview[ratings[index]].card.due)
+    out[label] = shortInterval(due.getTime() - now.getTime())
+  })
+  return out
+}
+
+/** Compact interval label from a millisecond delta (e.g. "10m", "1d", "3w"). */
+function shortInterval(ms: number): string {
+  const minutes = Math.round(ms / 60000)
+  if (minutes < 60) return `${Math.max(1, minutes)}m`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours}h`
+  const days = Math.round(hours / 24)
+  if (days < 7) return `${days}d`
+  if (days < 30) return `${Math.round(days / 7)}w`
+  if (days < 365) return `${Math.round(days / 30)}mo`
+  return `${(days / 365).toFixed(1)}y`
+}
+
 /** Human-readable "next review" label from a day interval. */
 export function formatInterval(intervalDays: number): string {
   if (intervalDays <= 0) return "later today"

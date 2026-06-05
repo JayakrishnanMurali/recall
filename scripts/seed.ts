@@ -7,6 +7,7 @@ import ws from "ws"
 import { createClient } from "@supabase/supabase-js"
 import { seedPatterns } from "../lib/seed/patterns"
 import { seedProblems, seedSheets } from "../lib/seed/sheets"
+import { seedFlashcards } from "../lib/seed/dashboard"
 
 process.loadEnvFile(".env.local")
 // Node 20 has no global WebSocket, which supabase-js's realtime client needs.
@@ -77,6 +78,43 @@ async function main() {
     .upsert(membership, { onConflict: "sheet_id,problem_id" })
   if (membershipError) throw membershipError
   console.log(`sheet_problems: ${membership.length}`)
+
+  // Flashcards (insert any missing) + a due FSRS card for each.
+  const { data: existingFlashcards } = await supabase
+    .from("flashcards")
+    .select("front, type")
+  const existingKeys = new Set(
+    (existingFlashcards ?? []).map((f) => `${f.type}::${f.front}`),
+  )
+  const newFlashcards = seedFlashcards
+    .filter((f) => !existingKeys.has(`${f.type}::${f.front}`))
+    .map((f) => ({
+      pattern_id: patternIdBySlug.get(f.patternSlug) ?? null,
+      type: f.type,
+      front: f.front,
+      back: f.back,
+    }))
+    .filter((row) => row.pattern_id)
+  if (newFlashcards.length) {
+    const { error } = await supabase.from("flashcards").insert(newFlashcards)
+    if (error) throw error
+  }
+  const { data: allFlashcards } = await supabase.from("flashcards").select("id")
+  const flashcardCards = (allFlashcards ?? []).map((f) => ({
+    ref_type: "flashcard" as const,
+    ref_id: f.id,
+    due_at: new Date().toISOString(),
+    fsrs_state: {},
+  }))
+  if (flashcardCards.length) {
+    // ignoreDuplicates: don't overwrite an existing card's schedule.
+    const { error } = await supabase
+      .from("cards")
+      .upsert(flashcardCards, { onConflict: "ref_type,ref_id", ignoreDuplicates: true })
+    if (error) throw error
+  }
+  console.log(`flashcards: ${allFlashcards?.length}, flashcard cards ensured`)
+
   console.log("✓ seed complete")
 }
 
