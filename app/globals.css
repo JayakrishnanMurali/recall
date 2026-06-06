@@ -194,6 +194,14 @@
   padding: 0;
   counter-reset: line;
 }
+/* Disable programming ligatures (Geist Mono fuses `<=`→≤, `===`→≡ and they can
+   overlap). Match the Monaco editor, which also runs ligatures off. */
+.recall-code,
+.recall-code pre,
+.recall-code code {
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+}
 
 /* LeetCode problem HTML (Solve → Desc tab). Minimal prose styling on top of the
    raw editorial markup so it reads cleanly in the emerald theme. */

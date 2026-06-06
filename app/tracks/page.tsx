@@ -63,7 +63,7 @@ export default function TracksPage() {
           <Stat
             label="Weakest track"
             value={weakest ? weakest.track.name : "—"}
-            sub={weakest ? `${weakest.score}` : undefined}
+            sub={weakest ? `readiness ${weakest.score}/100` : undefined}
             muted
           />
         </div>
@@ -144,18 +144,16 @@ function Stat({
       <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
         {label}
       </p>
-      <p className="mt-0.5 flex items-baseline gap-1">
-        <span
-          className={cn(
-            "truncate text-2xl font-semibold tracking-tight",
-            accent && "text-primary",
-            muted && "text-lg",
-          )}
-        >
-          {value}
-        </span>
-        {sub ? <span className="text-xs text-muted-foreground">{sub}</span> : null}
+      <p
+        className={cn(
+          "mt-0.5 truncate font-semibold tracking-tight",
+          muted ? "text-lg" : "text-2xl",
+          accent && "text-primary",
+        )}
+      >
+        {value}
       </p>
+      {sub ? <p className="text-xs text-muted-foreground">{sub}</p> : null}
     </div>
   )
 }

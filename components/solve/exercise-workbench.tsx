@@ -37,6 +37,7 @@ import {
   ResizablePanelGroup,
 } from "@/components/ui/resizable"
 import { CaptureDialog } from "./capture-dialog"
+import { EditorSettingsPopover } from "./editor-settings-popover"
 import { StruggleGates, type GatePattern } from "./struggle-gates"
 import { ValidationPanel } from "./validation-panel"
 import { DsaWorkbench } from "./dsa-workbench"
@@ -117,6 +118,8 @@ export function ExerciseWorkbench({
   const containerRef = useRef<HTMLDivElement>(null)
   const key = exercise.slug
   const isDsa = exercise.kind === "dsa-problem"
+  const usesEditor =
+    isDsa || exercise.kind === "drill" || exercise.kind === "machine-coding"
   const lcSlug = exercise.refLcSlug ?? exercise.slug
 
   const gateBudgets = useSettingsStore((state) => state.gateBudgetsMinutes)
@@ -438,6 +441,8 @@ export function ExerciseWorkbench({
             </TooltipTrigger>
             <TooltipContent>Swap sides</TooltipContent>
           </Tooltip>
+
+          {usesEditor ? <EditorSettingsPopover /> : null}
 
           <Tooltip>
             <TooltipTrigger asChild>

@@ -1,5 +1,7 @@
 import "server-only"
 import type { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { applyTrackConfig } from "@/lib/settings/track-focus"
+import type { TrackConfig } from "@/lib/settings/schema"
 import type { Plan, PlanPhase } from "@/lib/types"
 
 type SupabaseClient = ReturnType<typeof createSupabaseServiceClient>
@@ -9,6 +11,9 @@ export interface GeneratePlanInput {
   goalDate: string
   /** Target company slugs. */
   targets: string[]
+  /** Per-track activation + emphasis; disabled tracks are dropped from every
+   *  phase's focus and enabled tracks are scaled by emphasis (PRD §05). */
+  perTrackConfig?: Record<string, TrackConfig>
 }
 
 const PHASE_ORDER: PlanPhase[] = ["foundations", "intermediate", "advanced", "execution"]
@@ -103,14 +108,16 @@ export async function generatePlan(
     cursorOffset += span
 
     // focus = phase emphasis × (1 + normalised target importance).
-    const focus: Record<string, number> = {}
+    const rawFocus: Record<string, number> = {}
     const emphasis = PHASE_EMPHASIS[phase]
     const tracks = new Set([...Object.keys(emphasis), ...Object.keys(baseImportance)])
     for (const track of tracks) {
       const e = emphasis[track] ?? 0.3
       const imp = (baseImportance[track] ?? 0) / maxImportance
-      focus[track] = Math.round((e * (0.6 + 0.4 * imp)) * 100) / 100
+      rawFocus[track] = Math.round((e * (0.6 + 0.4 * imp)) * 100) / 100
     }
+    // Honour the user's per-track settings across every phase of the plan.
+    const focus = applyTrackConfig(rawFocus, input.perTrackConfig)
 
     return {
       plan_id: planRow!.id as string,

@@ -114,10 +114,14 @@ async function main() {
   const { data: unitDb } = await supabase.from("knowledge_units").select("id")
   console.log(`knowledge_units: ${unitDb?.length}`)
 
-  // ── Cards: one due FSRS card per unit (ignoreDuplicates preserves schedules) ─
+  // ── Cards: one NEW (unscheduled) FSRS card per unit. due_at = null means "not
+  // yet introduced" — the session engine introduces a capped batch into review
+  // each day (see lib/session/compose.ts), so a fresh DB starts with an empty
+  // review queue instead of every card due at once. ignoreDuplicates preserves
+  // any existing schedule.
   const cardRows = (unitDb ?? []).map((u) => ({
     unit_id: u.id as string,
-    due_at: new Date().toISOString(),
+    due_at: null,
     fsrs_state: {},
   }))
   if (cardRows.length) {

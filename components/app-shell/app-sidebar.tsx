@@ -4,11 +4,8 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   CalendarCheck,
-  CalendarRange,
   Layers,
-  RefreshCw,
   Timer,
-  Building2,
   Gauge,
   Bug,
   Settings,
@@ -32,11 +29,8 @@ import { cn } from "@/lib/utils"
 // mock authoring + companies are first-class.
 const navItems = [
   { title: "Today", href: "/", icon: CalendarCheck },
-  { title: "Plan", href: "/plan", icon: CalendarRange },
   { title: "Tracks", href: "/tracks", icon: Layers },
-  { title: "Review", href: "/review", icon: RefreshCw },
   { title: "Mocks", href: "/mocks", icon: Timer },
-  { title: "Companies", href: "/companies", icon: Building2 },
   { title: "Readiness", href: "/readiness", icon: Gauge },
   { title: "Errors", href: "/errors", icon: Bug },
   { title: "Settings", href: "/settings", icon: Settings },

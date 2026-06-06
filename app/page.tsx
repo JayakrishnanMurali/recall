@@ -2,18 +2,29 @@
 
 import Link from "next/link"
 import { toast } from "sonner"
-import { Check, ChevronRight, Circle, SkipForward, Clock } from "lucide-react"
+import { useQueryClient } from "@tanstack/react-query"
+import { Check, ChevronRight, Circle, SkipForward, Clock, Target } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { ReviewDialog } from "@/components/review/review-dialog"
 import {
   useTodaySession,
   useSessionAction,
   type TodaySessionItem,
 } from "@/lib/hooks/use-today-session"
+import { usePlan } from "@/lib/stores/plan-store"
+import type { PlanPhase } from "@/lib/types"
 import { cn } from "@/lib/utils"
+
+const PHASE_LABEL: Record<PlanPhase, string> = {
+  foundations: "Foundations",
+  intermediate: "Intermediate",
+  advanced: "Advanced",
+  execution: "Execution",
+}
 
 const reasonLabel: Record<TodaySessionItem["reason"], string> = {
   review: "REVIEW",
@@ -44,14 +55,20 @@ function SessionRow({
   item,
   onSkip,
   onDefer,
+  onReviewClose,
   busy,
 }: {
   item: TodaySessionItem
   onSkip: () => void
   onDefer: () => void
+  onReviewClose: () => void
   busy: boolean
 }) {
   const resolved = item.status === "solved" || item.status === "skipped"
+  const titleClassName = cn(
+    "flex-1 truncate text-left text-sm hover:text-primary",
+    resolved && "text-muted-foreground line-through decoration-muted-foreground/60",
+  )
   return (
     <div
       className={cn(
@@ -71,15 +88,21 @@ function SessionRow({
       >
         {reasonLabel[item.reason]}
       </Badge>
-      <Link
-        href={itemHref(item)}
-        className={cn(
-          "flex-1 truncate text-sm hover:text-primary",
-          resolved && "text-muted-foreground line-through decoration-muted-foreground/60",
-        )}
-      >
-        {item.title}
-      </Link>
+      {item.kind === "review" ? (
+        // Due reviews open the FSRS flip-card loop in place — no navigation.
+        <ReviewDialog
+          onClose={onReviewClose}
+          trigger={
+            <button type="button" className={titleClassName}>
+              {item.title}
+            </button>
+          }
+        />
+      ) : (
+        <Link href={itemHref(item)} className={titleClassName}>
+          {item.title}
+        </Link>
+      )}
       <span className="hidden text-xs text-muted-foreground lg:inline">{item.trackSlug}</span>
       <span className="w-12 shrink-0 text-right font-mono text-[11px] text-muted-foreground">
         ~{item.estimateMinutes}m
@@ -100,7 +123,22 @@ function SessionRow({
 
 export default function TodayPage() {
   const { data, isLoading } = useTodaySession()
+  const { data: planData } = usePlan()
   const action = useSessionAction()
+  const queryClient = useQueryClient()
+
+  // After an in-place review session, refresh Today (the review item reconciles
+  // to solved once nothing's due) and the readiness rollup.
+  const handleReviewClose = () => {
+    void queryClient.invalidateQueries({ queryKey: ["today-session"] })
+    void queryClient.invalidateQueries({ queryKey: ["readiness"] })
+  }
+
+  const plan = planData?.plan ?? null
+  const currentPhase = plan?.currentPhase ? PHASE_LABEL[plan.currentPhase] : null
+  const daysToGoal = plan?.goalDate
+    ? Math.max(0, Math.ceil((new Date(plan.goalDate).getTime() - Date.now()) / 86_400_000))
+    : null
 
   const items = data?.items ?? []
   const total = data?.total ?? 0
@@ -142,6 +180,19 @@ export default function TodayPage() {
         </div>
       }
     >
+      {currentPhase || daysToGoal !== null ? (
+        <div className="mb-4 flex items-center gap-2 text-xs text-muted-foreground">
+          <Target className="size-3.5 text-primary" aria-hidden />
+          {currentPhase ? <span className="font-medium text-foreground">{currentPhase}</span> : null}
+          {currentPhase && daysToGoal !== null ? <span className="text-muted-foreground/50">·</span> : null}
+          {daysToGoal !== null ? (
+            <span>
+              <span className="font-medium text-foreground tabular-nums">{daysToGoal}</span> days to goal
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
       <Card className="overflow-hidden py-0">
         {items.length === 0 ? (
           <div className="px-4 py-10 text-center text-sm text-muted-foreground">
@@ -158,6 +209,7 @@ export default function TodayPage() {
                 busy={action.isPending}
                 onSkip={() => runAction(item.id, "skip")}
                 onDefer={() => runAction(item.id, "defer")}
+                onReviewClose={handleReviewClose}
               />
             ))}
           </div>

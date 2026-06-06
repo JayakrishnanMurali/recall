@@ -6,13 +6,16 @@ import {
   PolarRadiusAxis,
   Radar,
   RadarChart,
-  ResponsiveContainer,
 } from "recharts"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart"
 
-const EMERALD = "#34d399"
-
-/** The 7 mastery tracks, in radar order, with short axis labels. */
+/** The mastery tracks, in radar order, with short axis labels. */
 const RADAR_TRACKS: { slug: string; label: string }[] = [
   { slug: "dsa", label: "DSA" },
   { slug: "javascript-internals", label: "JS Internals" },
@@ -23,6 +26,10 @@ const RADAR_TRACKS: { slug: string; label: string }[] = [
   { slug: "general-system-design", label: "Sys Design" },
   { slug: "behavioral", label: "Behavioral" },
 ]
+
+const chartConfig = {
+  score: { label: "Mastery", color: "var(--primary)" },
+} satisfies ChartConfig
 
 /**
  * Track radar (PRD v3 §10): mastery across the mastery tracks at a glance, so a
@@ -40,30 +47,22 @@ export function TrackRadar({ perTrack }: { perTrack: Record<string, number> }) {
         <CardTitle className="text-sm">Track mastery</CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="h-72">
-          <ResponsiveContainer width="100%" height="100%">
-            <RadarChart data={data} outerRadius="72%">
-              <PolarGrid stroke="var(--border)" />
-              <PolarAngleAxis
-                dataKey="track"
-                tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
-              />
-              <PolarRadiusAxis
-                domain={[0, 100]}
-                tick={false}
-                axisLine={false}
-              />
-              <Radar
-                dataKey="score"
-                stroke={EMERALD}
-                fill={EMERALD}
-                fillOpacity={0.18}
-                strokeWidth={2}
-                dot={{ r: 2.5, fill: EMERALD }}
-              />
-            </RadarChart>
-          </ResponsiveContainer>
-        </div>
+        <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-72">
+          <RadarChart data={data} outerRadius="72%">
+            <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
+            <PolarGrid />
+            <PolarAngleAxis dataKey="track" />
+            <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
+            <Radar
+              dataKey="score"
+              stroke="var(--color-score)"
+              fill="var(--color-score)"
+              fillOpacity={0.18}
+              strokeWidth={2}
+              dot={{ r: 2.5, fillOpacity: 1 }}
+            />
+          </RadarChart>
+        </ChartContainer>
       </CardContent>
     </Card>
   )

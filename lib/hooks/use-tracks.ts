@@ -41,6 +41,8 @@ export interface TrackStory {
 export interface TrackLesson {
   bodyMarkdown: string
   templateCode: string
+  /** Server-rendered Shiki HTML (emerald theme) for templateCode, or null. */
+  templateHtml: string | null
   pitfallsMarkdown: string
 }
 

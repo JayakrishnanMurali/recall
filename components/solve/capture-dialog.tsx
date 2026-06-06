@@ -48,7 +48,6 @@ export function CaptureDialog({
   defaultTrigger?: string
   existingNote?: SavedNote | null
 }) {
-  const targetRetention = useSettingsStore((state) => state.targetRetention)
   const autoSuggest = useSettingsStore((state) => state.autoSuggestGrade)
 
   const [grade, setGrade] = useState<RecallGradeLabel>(suggestedGrade)
@@ -83,7 +82,6 @@ export function CaptureDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           grade,
-          targetRetention,
           recallTrigger,
           invariant,
           timeCx,

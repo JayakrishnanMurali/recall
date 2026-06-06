@@ -1,17 +1,13 @@
 "use client"
 
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts"
+import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-
-const EMERALD = "#34d399"
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart"
 
 export interface TrendPoint {
   date: string
@@ -19,26 +15,9 @@ export interface TrendPoint {
   perTrack: Record<string, number>
 }
 
-/** Tooltip themed to the card surface (recharts defaults are white). */
-function TrendTooltip({
-  active,
-  payload,
-  label,
-}: {
-  active?: boolean
-  payload?: { value?: number }[]
-  label?: string
-}) {
-  if (!active || !payload?.length) return null
-  return (
-    <div className="rounded-lg border border-border bg-card px-3 py-2 text-xs shadow-md ring-1 ring-foreground/10">
-      <p className="text-muted-foreground">{label}</p>
-      <p className="mt-0.5 font-mono font-medium text-foreground">
-        {payload[0]?.value ?? 0} readiness
-      </p>
-    </div>
-  )
-}
+const chartConfig = {
+  overall: { label: "Readiness", color: "var(--primary)" },
+} satisfies ChartConfig
 
 /**
  * Readiness trend (PRD v3 §10): overall readiness over the last 90 days from the
@@ -66,36 +45,22 @@ export function ReadinessTrend({ trend }: { trend: TrendPoint[] }) {
             Not enough history yet — the trend fills in as daily snapshots accrue.
           </div>
         ) : (
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: -16 }}>
-                <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
-                  tickLine={false}
-                  axisLine={{ stroke: "var(--border)" }}
-                  minTickGap={32}
-                />
-                <YAxis
-                  domain={[0, 100]}
-                  tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
-                  tickLine={false}
-                  axisLine={false}
-                  width={36}
-                />
-                <Tooltip content={<TrendTooltip />} />
-                <Line
-                  type="monotone"
-                  dataKey="overall"
-                  stroke={EMERALD}
-                  strokeWidth={2}
-                  dot={false}
-                  activeDot={{ r: 4, fill: EMERALD }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+          <ChartContainer config={chartConfig} className="h-64 w-full">
+            <LineChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: -16 }}>
+              <CartesianGrid vertical={false} strokeDasharray="3 3" />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={32} />
+              <YAxis domain={[0, 100]} width={36} tickLine={false} axisLine={false} />
+              <ChartTooltip content={<ChartTooltipContent />} />
+              <Line
+                dataKey="overall"
+                type="monotone"
+                stroke="var(--color-overall)"
+                strokeWidth={2}
+                dot={false}
+                activeDot={{ r: 4 }}
+              />
+            </LineChart>
+          </ChartContainer>
         )}
       </CardContent>
     </Card>

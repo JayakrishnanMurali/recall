@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-query"
 import { SessionExpiredError } from "@/lib/api"
 import { useAuthStore } from "@/lib/stores/auth-store"
+import { SettingsSync } from "@/components/settings-sync"
 
 /**
  * App-wide TanStack Query provider with a 401 re-auth interceptor: any query or
@@ -37,5 +38,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
     })
   })
 
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  return (
+    <QueryClientProvider client={queryClient}>
+      <SettingsSync />
+      {children}
+    </QueryClientProvider>
+  )
 }

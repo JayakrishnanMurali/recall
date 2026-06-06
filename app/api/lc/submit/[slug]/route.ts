@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server"
 import { getLeetCodeClient, SessionExpiredError } from "@/lib/leetcode/client"
 import { submitAndAwait } from "@/lib/leetcode/submit"
-import { reviewCard } from "@/lib/fsrs/scheduler"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
-import { ensureRecallCardForExercise } from "@/lib/exercise/recall-card"
+import { getServerSettings } from "@/lib/settings/server"
+import { scheduleProblemCard } from "@/lib/exercise/problem-card"
 
 /** LeetCode verdict → our attempt_verdict enum. */
 function toAttemptVerdict(statusMsg: string): string {
@@ -111,20 +111,9 @@ export async function POST(
             detail: verdict.statusMsg,
           })
         }
-        // Schedule the competency's recall card "Again" so it comes back.
-        const unitId = await ensureRecallCardForExercise(supabase, exercise.competency_id as string)
-        if (unitId) {
-          const { data: existingCard } = await supabase
-            .from("cards")
-            .select("fsrs_state")
-            .eq("unit_id", unitId)
-            .maybeSingle()
-          const review = reviewCard(existingCard?.fsrs_state ?? null, "Again", 0.9)
-          await supabase.from("cards").upsert(
-            { unit_id: unitId, fsrs_state: review.card, last_grade: "Again", due_at: review.dueAt },
-            { onConflict: "unit_id" },
-          )
-        }
+        // Hybrid SR: schedule THIS problem "Again" so it resurfaces to re-solve.
+        const { targetRetention } = await getServerSettings(supabase)
+        await scheduleProblemCard(supabase, exercise.id as string, "Again", targetRetention)
       }
     }
 

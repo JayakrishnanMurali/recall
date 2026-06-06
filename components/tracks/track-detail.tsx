@@ -3,17 +3,12 @@
 import Link from "next/link"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { ArrowLeft, BookOpen, Layers } from "lucide-react"
+import { ArrowLeft, BookOpen, ChevronDown, Layers } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { MasteryRing } from "@/components/patterns/mastery-ring"
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { LessonView } from "@/components/tracks/lesson-view"
+import { ReviewDialog } from "@/components/review/review-dialog"
 import { StoryBank } from "@/components/behavioral/story-bank"
 import {
   useTrack,
@@ -238,52 +233,60 @@ function ModuleBlock({
     (c) => masteryBySlug.get(c.slug)?.ready,
   ).length
 
+  // A plain disclosure (not a Radix Accordion): the competency rows inside expand
+  // dynamically, and Radix's height-animated, overflow-hidden content clips that
+  // growth (it measures height at module-open time). Conditional render grows
+  // naturally — no clipping.
   return (
-    <Accordion
-      type="single"
-      collapsible
-      value={open ? module.slug : ""}
-      onValueChange={(value) => onOpenChange(value === module.slug)}
-      className="overflow-hidden rounded-xl border border-border bg-card ring-1 ring-foreground/10"
-    >
-      <AccordionItem value={module.slug} className="border-b-0">
-        <AccordionTrigger className="px-4 hover:no-underline">
-          <span className="flex flex-1 items-center justify-between gap-3 pr-2">
-            <span className="flex items-center gap-2">
-              <Layers className="size-4 text-muted-foreground" aria-hidden />
-              <span className="font-medium">{module.name}</span>
-              <span className="rounded-full border border-border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
-                {phaseLabel[module.phase] ?? module.phase}
-              </span>
-            </span>
-            <span className="font-mono text-[11px] text-muted-foreground">
-              {readyInModule}/{module.competencies.length} ready
-            </span>
+    <div className="overflow-hidden rounded-xl border border-border bg-card ring-1 ring-foreground/10">
+      <button
+        type="button"
+        onClick={() => onOpenChange(!open)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/30"
+      >
+        <span className="flex items-center gap-2">
+          <Layers className="size-4 text-muted-foreground" aria-hidden />
+          <span className="font-medium">{module.name}</span>
+          <span className="rounded-full border border-border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
+            {phaseLabel[module.phase] ?? module.phase}
           </span>
-        </AccordionTrigger>
-        <AccordionContent className="px-2 pb-2">
-          <div className="space-y-2">
-            {module.competencies.map((competency) => (
-              <CompetencyRow
-                key={competency.slug}
-                competency={competency}
-                mastery={masteryBySlug.get(competency.slug)}
-                open={openCompetency === competency.slug}
-                onToggle={() =>
-                  setOpenCompetency((prev) =>
-                    prev === competency.slug ? null : competency.slug,
-                  )
-                }
-                registerRef={(element) => {
-                  competencyRefs.current[competency.slug] = element
-                }}
-                showStories={showStories}
-              />
-            ))}
-          </div>
-        </AccordionContent>
-      </AccordionItem>
-    </Accordion>
+        </span>
+        <span className="flex items-center gap-3">
+          <span className="font-mono text-[11px] text-muted-foreground">
+            {readyInModule}/{module.competencies.length} ready
+          </span>
+          <ChevronDown
+            className={cn(
+              "size-4 shrink-0 text-muted-foreground transition-transform",
+              open && "rotate-180",
+            )}
+            aria-hidden
+          />
+        </span>
+      </button>
+      {open ? (
+        <div className="space-y-2 px-2 pb-2">
+          {module.competencies.map((competency) => (
+            <CompetencyRow
+              key={competency.slug}
+              competency={competency}
+              mastery={masteryBySlug.get(competency.slug)}
+              open={openCompetency === competency.slug}
+              onToggle={() =>
+                setOpenCompetency((prev) =>
+                  prev === competency.slug ? null : competency.slug,
+                )
+              }
+              registerRef={(element) => {
+                competencyRefs.current[competency.slug] = element
+              }}
+              showStories={showStories}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
   )
 }
 
@@ -350,7 +353,7 @@ function CompetencyRow({
         <div className="space-y-4 border-t border-border px-3 py-3">
           {competency.lesson ? <LessonView lesson={competency.lesson} /> : null}
 
-          {/* Knowledge units → review link */}
+          {/* Knowledge units → review in place (modal, no navigation away) */}
           {competency.unitCount > 0 ? (
             <div className="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-2">
               <span className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -358,9 +361,11 @@ function CompetencyRow({
                 {competency.unitCount} knowledge{" "}
                 {competency.unitCount === 1 ? "unit" : "units"} on FSRS cards
               </span>
-              <Button asChild size="sm" variant="ghost" className="h-7 text-xs">
-                <Link href="/review">Review</Link>
-              </Button>
+              <ReviewDialog
+                competencySlug={competency.slug}
+                competencyName={competency.name}
+                unitCount={competency.unitCount}
+              />
             </div>
           ) : null}
 

@@ -4,7 +4,9 @@ import Link from "next/link"
 import { TrendingUp, CalendarClock, Hand, Trophy, AlertTriangle, Timer } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Progress } from "@/components/ui/progress"
 import { CompanyReadinessList } from "@/components/readiness/company-readiness-list"
+import { ReachabilityPanel } from "@/components/readiness/reachability-panel"
 import { TrackRadar } from "@/components/readiness/track-radar"
 import { ReadinessTrend } from "@/components/readiness/readiness-trend"
 import { useReadiness } from "@/lib/hooks/use-readiness"
@@ -16,6 +18,13 @@ function humanize(slug: string): string {
     .split("-")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ")
+}
+
+/** Tints a Progress bar's indicator by mastery tier (strong / partial / weak). */
+function masteryBarColor(mastery: number): string {
+  if (mastery >= 80) return "[&_[data-slot=progress-indicator]]:bg-primary"
+  if (mastery >= 40) return "[&_[data-slot=progress-indicator]]:bg-warning"
+  return "[&_[data-slot=progress-indicator]]:bg-destructive"
 }
 
 function StatTile({
@@ -110,6 +119,9 @@ export default function ReadinessPage() {
         <CompanyReadinessList companies={companies} />
       </section>
 
+      {/* Reachability by goal date (folded in from the retired Plan page) */}
+      <ReachabilityPanel />
+
       {/* (c) + (d) Radar + trend */}
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <TrackRadar perTrack={perTrack} />
@@ -133,19 +145,10 @@ export default function ReadinessPage() {
                   <span className="w-44 shrink-0 truncate text-sm">
                     {humanize(competency.competencySlug)}
                   </span>
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className={cn(
-                        "h-full rounded-full",
-                        competency.mastery >= 80
-                          ? "bg-primary"
-                          : competency.mastery >= 40
-                            ? "bg-warning"
-                            : "bg-destructive",
-                      )}
-                      style={{ width: `${Math.max(2, competency.mastery)}%` }}
-                    />
-                  </div>
+                  <Progress
+                    value={Math.max(2, competency.mastery)}
+                    className={cn("h-2 flex-1", masteryBarColor(competency.mastery))}
+                  />
                   <span className="w-16 text-right font-mono text-xs text-muted-foreground tabular-nums">
                     {competency.mastery} · {competency.evidenceCount}ev
                   </span>

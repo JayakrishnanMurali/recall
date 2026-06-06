@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { getServerSettings } from "@/lib/settings/server"
 import { computeReadiness } from "@/lib/readiness"
 
 /**
@@ -12,7 +13,7 @@ export async function GET() {
   const supabase = createSupabaseServiceClient()
   const readiness = await computeReadiness(supabase)
 
-  const [{ data: plan }, { data: mocks }, { data: snapshots }] = await Promise.all([
+  const [{ data: plan }, { data: mocks }, { data: snapshots }, settings] = await Promise.all([
     supabase.from("plan").select("goal_date, targets").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("mocks").select("outcome").not("outcome", "is", null),
     supabase
@@ -20,9 +21,12 @@ export async function GET() {
       .select("taken_at, overall, per_track")
       .order("taken_at", { ascending: true })
       .limit(180),
+    getServerSettings(supabase),
   ])
 
-  const goalDate = plan?.goal_date ?? null
+  // Settings is the source of truth for the goal date; fall back to the plan's so
+  // "days to goal" updates the moment you change it, without regenerating.
+  const goalDate = settings.goalDate ?? plan?.goal_date ?? null
   const daysToGoal = goalDate
     ? Math.max(
         0,

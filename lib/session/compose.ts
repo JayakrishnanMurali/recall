@@ -1,6 +1,8 @@
 import "server-only"
 import { randomUUID } from "node:crypto"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { applyTrackConfig } from "@/lib/settings/track-focus"
+import type { TrackConfig } from "@/lib/settings/schema"
 import type {
   PlanPhase,
   SessionItem,
@@ -14,6 +16,10 @@ export interface ComposeOptions {
   date: string
   minutesBudget: number
   isWeekend: boolean
+  /** Whether to admit a fresh batch of new cards into the review schedule. True
+   *  on the day's FIRST composition; false when re-composing an unstarted session
+   *  after a settings change, so we don't keep eating into the new-card pool. */
+  introduceNew?: boolean
 }
 
 /** Track emphasis when no plan phase covers today (PRD §08 Foundations row). */
@@ -26,6 +32,13 @@ const DEFAULT_FOCUS: Record<string, number> = {
 }
 
 const LEARN_MINUTES = 18
+const PHASE_RANK: Record<PlanPhase, number> = {
+  foundations: 0,
+  intermediate: 1,
+  advanced: 2,
+  execution: 3,
+}
+const DIFFICULTY_RANK: Record<string, number> = { Easy: 0, Medium: 1, Hard: 2 }
 
 interface ExerciseRow {
   id: string
@@ -41,36 +54,46 @@ interface CompetencyRow {
   slug: string
   name: string
   track_id: string
+  module_id: string | null
   min_evidence: number
   position: number
 }
 
 /**
- * Composes today's session sized to tonight's MINUTES (PRD v3 §08), blending five
- * sources in priority order: due reviews (non-negotiable), phase-driven new
- * learning, weakness reinforcement weighted by target-company importance, spaced
- * exercise practice, and weekend-only long-form. Each item carries a one-line
- * "why tonight". Replaces v2's fixed-size 50/30/20 ratio composer.
+ * Composes today's session sized to tonight's MINUTES (PRD v3 §08). Order of
+ * sources, by priority:
+ *   1. A capped batch of NEW knowledge cards is introduced into the schedule
+ *      (gradual, never the whole deck — see introduceNewCards).
+ *   2. Due knowledge reviews (flip cards) — non-negotiable retention.
+ *   3. Due PROBLEM re-solves (hybrid SR: a solved problem resurfaces to re-solve
+ *      from memory when its FSRS card comes due).
+ *   4. A GUARANTEED fresh DSA problem, chosen by a growth strategy (curriculum
+ *      order + difficulty ladder + finish-what-you-started) — the candidate is
+ *      weak at DSA, so every day carries at least one.
+ *   5. Phase-driven new learning + weakness/practice fill, interleaved by track;
+ *      weekend-only long-form.
+ * Each item carries a one-line "why tonight".
  */
 export async function composeSession(options: ComposeOptions): Promise<ComposedItem[]> {
   const supabase = createSupabaseServiceClient()
-  const { minutesBudget, isWeekend, date } = options
-  const now = Date.now()
+  const { minutesBudget, isWeekend, date, introduceNew = true } = options
+  const nowIso = new Date().toISOString()
 
   const [
     { data: tracks },
     { data: competencies },
     { data: exercises },
     { data: attempts },
-    { data: dueCards },
+    { data: modules },
     { data: phaseRow },
     { data: companies },
+    { data: settingsRow },
   ] = await Promise.all([
     supabase.from("tracks").select("id, slug, kind, name"),
-    supabase.from("competencies").select("id, slug, name, track_id, min_evidence, position"),
+    supabase.from("competencies").select("id, slug, name, track_id, module_id, min_evidence, position"),
     supabase.from("exercises").select("id, slug, title, kind, difficulty, est_minutes, competency_id"),
     supabase.from("attempts").select("exercise_id, verdict"),
-    supabase.from("cards").select("id, due_at").lte("due_at", new Date().toISOString()),
+    supabase.from("modules").select("id, phase"),
     supabase
       .from("plan_phases")
       .select("phase, focus")
@@ -78,11 +101,20 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
       .gte("ends_on", date)
       .maybeSingle(),
     supabase.from("companies").select("weights, is_target").eq("is_target", true),
+    supabase.from("settings").select("data").eq("id", true).maybeSingle(),
   ])
+
+  const perTrackConfig =
+    ((settingsRow?.data as { perTrackConfig?: Record<string, TrackConfig> } | null)
+      ?.perTrackConfig) ?? {}
 
   const trackSlugById = new Map((tracks ?? []).map((t) => [t.id as string, t.slug as string]))
   const trackKindBySlug = new Map((tracks ?? []).map((t) => [t.slug as string, t.kind as string]))
   const trackNameBySlug = new Map((tracks ?? []).map((t) => [t.slug as string, t.name as string]))
+  const modulePhaseById = new Map(
+    (modules ?? []).map((m) => [m.id as string, m.phase as PlanPhase]),
+  )
+  const currentRank = PHASE_RANK[(phaseRow?.phase as PlanPhase) ?? "foundations"]
 
   // Target-company track importance steers where effort flows (PRD §08).
   const trackImportance: Record<string, number> = {}
@@ -91,12 +123,15 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
       trackImportance[track] = (trackImportance[track] ?? 0) + Number(w)
     }
   }
-  const focus: Record<string, number> =
+  const baseFocus: Record<string, number> =
     phaseRow?.focus && Object.keys(phaseRow.focus).length
       ? (phaseRow.focus as Record<string, number>)
       : Object.keys(trackImportance).length
         ? trackImportance
         : DEFAULT_FOCUS
+  // Honour the user's per-track settings: drop disabled tracks, scale by emphasis.
+  const focus = applyTrackConfig(baseFocus, perTrackConfig)
+  const focusScore = (trackSlug: string) => focus[trackSlug] ?? 0
 
   // Passing attempts → which exercises are done, and per-competency evidence.
   const passedExercises = new Set<string>()
@@ -119,8 +154,6 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
     (c) => trackKindBySlug.get(trackSlugById.get(c.track_id as string) ?? "") !== "signal",
   ) as CompetencyRow[]
 
-  const focusScore = (trackSlug: string) => focus[trackSlug] ?? 0
-
   // Fresh (unpassed) exercises grouped by competency, for practice/weak items.
   const freshExercisesByCompetency = new Map<string, ExerciseRow[]>()
   for (const e of (exercises ?? []) as ExerciseRow[]) {
@@ -134,9 +167,55 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
   let spent = 0
   const usedTracks: string[] = []
   const usedCompetencies = new Set<string>()
+  const usedExercises = new Set<string>()
 
-  // ── 1. Due reviews — non-negotiable, always included (PRD §08) ──────────────
-  const dueCount = (dueCards ?? []).length
+  // ── 1. Introduce new knowledge cards gradually (NOT the whole deck) ─────────
+  // New cards start unscheduled (due_at null). Each day a capped batch enters the
+  // schedule, prioritised by the active focus tracks, so review grows steadily
+  // instead of dumping every seeded card into review on day one. Skipped when
+  // re-composing an unstarted session (introduceNew=false) so a settings tweak
+  // doesn't admit extra cards every time the page reloads.
+  if (introduceNew) {
+    const newPerDay = Math.min(12, Math.max(4, Math.round(minutesBudget / 10)))
+    const { data: newCards } = await supabase
+      .from("cards")
+      .select("id, knowledge_units(competencies(track_id))")
+      .is("due_at", null)
+      .not("unit_id", "is", null)
+    // Group unscheduled cards by track, then round-robin across focus tracks (in
+    // weight order) so introduction spreads breadth — every active track gets new
+    // cards, with higher-focus tracks (DSA) served first each round — rather than
+    // one track monopolising the day's batch.
+    const newByTrack = new Map<string, string[]>()
+    for (const c of newCards ?? []) {
+      const unit = c.knowledge_units as unknown as { competencies: { track_id: string } | null } | null
+      const trackSlug = trackSlugById.get(unit?.competencies?.track_id ?? "") ?? ""
+      if (focusScore(trackSlug) <= 0) continue // skip disabled tracks
+      if (!newByTrack.has(trackSlug)) newByTrack.set(trackSlug, [])
+      newByTrack.get(trackSlug)!.push(c.id as string)
+    }
+    const trackByFocus = [...newByTrack.keys()].sort((a, b) => focusScore(b) - focusScore(a))
+    const toIntroduce: string[] = []
+    let round = 0
+    while (toIntroduce.length < newPerDay && trackByFocus.some((t) => (newByTrack.get(t)?.length ?? 0) > round)) {
+      for (const trackSlug of trackByFocus) {
+        const bucket = newByTrack.get(trackSlug)!
+        if (bucket[round] && toIntroduce.length < newPerDay) toIntroduce.push(bucket[round])
+      }
+      round += 1
+    }
+    if (toIntroduce.length) {
+      await supabase.from("cards").update({ due_at: nowIso }).in("id", toIntroduce)
+    }
+  }
+
+  // ── 2. Due knowledge reviews (flip cards) — non-negotiable ──────────────────
+  const { count: dueKnowledge } = await supabase
+    .from("cards")
+    .select("id", { count: "exact", head: true })
+    .not("unit_id", "is", null)
+    .lte("due_at", nowIso)
+  const dueCount = dueKnowledge ?? 0
   if (dueCount > 0) {
     const est = Math.min(30, Math.max(5, Math.round(dueCount * 1.2)))
     items.push({
@@ -152,6 +231,111 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
     spent += est
   }
 
+  // ── 3. Due PROBLEM re-solves (hybrid spaced repetition) ─────────────────────
+  const { data: dueProblems } = await supabase
+    .from("cards")
+    .select("exercise_id, due_at")
+    .not("exercise_id", "is", null)
+    .lte("due_at", nowIso)
+    .order("due_at", { ascending: true })
+  for (const card of dueProblems ?? []) {
+    if (spent >= minutesBudget) break
+    const ex = exerciseById.get(card.exercise_id as string)
+    if (!ex || usedExercises.has(ex.id)) continue
+    const est = Math.min(30, Math.max(10, Math.round(ex.est_minutes * 0.6)))
+    items.push({
+      id: randomUUID(),
+      reason: "review",
+      kind: "exercise",
+      status: "pending",
+      refId: ex.id,
+      exerciseSlug: ex.slug,
+      trackSlug: trackSlugById.get(exerciseById.get(ex.id)!.competency_id) ?? "mixed",
+      estimateMinutes: est,
+      note: `re-solve from memory · ${ex.title}`,
+    })
+    spent += est
+    usedExercises.add(ex.id)
+    usedCompetencies.add(ex.competency_id)
+    usedTracks.push("dsa")
+  }
+
+  const competencyTrack = (c: CompetencyRow) => trackSlugById.get(c.track_id) ?? "dsa"
+
+  interface Pick {
+    item: ComposedItem
+    competencyId: string
+    exerciseId?: string
+  }
+
+  // ── 4. Guaranteed daily DSA problem — research-grounded growth order ────────
+  // Strategy (mastery learning + deliberate practice + interleaving): only DSA
+  // competencies whose module phase is at or before the current plan phase are
+  // "unlocked" (don't throw DP at week one). Among those, FINISH-WHAT-YOU-STARTED
+  // (in-progress competencies first) before advancing the curriculum frontier
+  // (earliest phase, then module order). Within a competency, climb the DIFFICULTY
+  // LADDER (Easy → Medium → Hard). Day-to-day the chosen competency naturally
+  // rotates as evidence accrues, giving interleaving across sessions.
+  function dsaGrowthPick(): Pick | null {
+    const candidates = masteryCompetencies
+      .filter((c) => competencyTrack(c) === "dsa" && !usedCompetencies.has(c.id))
+      .filter((c) => {
+        const phase = modulePhaseById.get(c.module_id ?? "") ?? "foundations"
+        return PHASE_RANK[phase] <= currentRank
+      })
+      .filter((c) =>
+        (freshExercisesByCompetency.get(c.id) ?? []).some(
+          (e) => e.kind === "dsa-problem" && !usedExercises.has(e.id),
+        ),
+      )
+    candidates.sort((a, b) => {
+      const aEv = evidenceByCompetency.get(a.id) ?? 0
+      const bEv = evidenceByCompetency.get(b.id) ?? 0
+      const aInProgress = aEv > 0 && aEv < a.min_evidence ? 0 : 1
+      const bInProgress = bEv > 0 && bEv < b.min_evidence ? 0 : 1
+      if (aInProgress !== bInProgress) return aInProgress - bInProgress
+      const aPhase = PHASE_RANK[modulePhaseById.get(a.module_id ?? "") ?? "foundations"]
+      const bPhase = PHASE_RANK[modulePhaseById.get(b.module_id ?? "") ?? "foundations"]
+      if (aPhase !== bPhase) return aPhase - bPhase
+      return a.position - b.position
+    })
+    const comp = candidates[0]
+    if (!comp) return null
+    const problem = (freshExercisesByCompetency.get(comp.id) ?? [])
+      .filter((e) => e.kind === "dsa-problem" && !usedExercises.has(e.id))
+      .sort(
+        (a, b) =>
+          (DIFFICULTY_RANK[a.difficulty ?? "Medium"] ?? 1.5) -
+          (DIFFICULTY_RANK[b.difficulty ?? "Medium"] ?? 1.5),
+      )[0]
+    if (!problem) return null
+    const evidence = evidenceByCompetency.get(comp.id) ?? 0
+    return {
+      competencyId: comp.id,
+      exerciseId: problem.id,
+      item: {
+        id: randomUUID(),
+        reason: evidence > 0 ? "weak" : "practice",
+        kind: "exercise",
+        status: "pending",
+        refId: problem.id,
+        exerciseSlug: problem.slug,
+        trackSlug: "dsa",
+        estimateMinutes: problem.est_minutes,
+        note: `DSA · ${comp.name}: ${problem.title} (${problem.difficulty ?? "Medium"})`,
+      },
+    }
+  }
+
+  const guaranteedDsa = dsaGrowthPick()
+  if (guaranteedDsa) {
+    items.push(guaranteedDsa.item)
+    spent += guaranteedDsa.item.estimateMinutes
+    usedTracks.push("dsa")
+    usedCompetencies.add(guaranteedDsa.competencyId)
+    if (guaranteedDsa.exerciseId) usedExercises.add(guaranteedDsa.exerciseId)
+  }
+
   // Interleave-by-track helper: prefer the focus track we've used least.
   const pickTrackOrder = () =>
     Object.keys(focus)
@@ -163,14 +347,7 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
         return focusScore(b) - focusScore(a)
       })
 
-  const competencyTrack = (c: CompetencyRow) => trackSlugById.get(c.track_id) ?? "dsa"
-
-  interface Pick {
-    item: ComposedItem
-    competencyId: string
-  }
-
-  // ── 2. Phase-driven new learning: an un-started competency with a lesson ────
+  // ── 5a. Phase-driven new learning: an un-started competency with a lesson ───
   function nextNewLearning(): Pick | null {
     for (const trackSlug of pickTrackOrder()) {
       const candidate = masteryCompetencies
@@ -201,28 +378,27 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
     return null
   }
 
-  // ── 3+4. Practice/weakness: a fresh exercise proving a competency ───────────
+  // ── 5b. Practice/weakness: a fresh exercise proving a competency ────────────
   function nextExercise(longform: boolean): Pick | null {
-    // Weakest engaged-but-not-ready competencies first, weighted by importance.
     const ranked = masteryCompetencies
       .filter((c) => {
         if (usedCompetencies.has(c.id)) return false
         const fresh = freshExercisesByCompetency.get(c.id) ?? []
-        return fresh.some((e) =>
-          longform
-            ? e.kind === "design-prompt" || e.kind === "machine-coding"
-            : e.kind === "dsa-problem" || e.kind === "explain" || e.kind === "drill",
+        return fresh.some(
+          (e) =>
+            !usedExercises.has(e.id) &&
+            (longform
+              ? e.kind === "design-prompt" || e.kind === "machine-coding"
+              : e.kind === "dsa-problem" || e.kind === "explain" || e.kind === "drill"),
         )
       })
       .map((c) => {
         const evidence = evidenceByCompetency.get(c.id) ?? 0
         const need = Math.max(0, c.min_evidence - evidence)
         const importance = focusScore(competencyTrack(c)) + 0.001
-        // Higher = pick sooner: needs evidence × matters to a target.
         return { c, score: (need + 1) * importance, engaged: evidence > 0 }
       })
       .sort((a, b) => {
-        // Weak (engaged) before brand-new, then by score.
         if (a.engaged !== b.engaged) return a.engaged ? -1 : 1
         return b.score - a.score
       })
@@ -230,10 +406,12 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
     for (const trackSlug of pickTrackOrder()) {
       const hit = ranked.find((r) => competencyTrack(r.c) === trackSlug)
       if (!hit) continue
-      const fresh = (freshExercisesByCompetency.get(hit.c.id) ?? []).filter((e) =>
-        longform
-          ? e.kind === "design-prompt" || e.kind === "machine-coding"
-          : e.kind === "dsa-problem" || e.kind === "explain" || e.kind === "drill",
+      const fresh = (freshExercisesByCompetency.get(hit.c.id) ?? []).filter(
+        (e) =>
+          !usedExercises.has(e.id) &&
+          (longform
+            ? e.kind === "design-prompt" || e.kind === "machine-coding"
+            : e.kind === "dsa-problem" || e.kind === "explain" || e.kind === "drill"),
       )
       const exercise = fresh[0]
       if (!exercise) continue
@@ -241,6 +419,7 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
       const kind: SessionItemKind = exercise.kind === "drill" ? "drill" : "exercise"
       return {
         competencyId: hit.c.id,
+        exerciseId: exercise.id,
         item: {
           id: randomUUID(),
           reason,
@@ -268,7 +447,7 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
     let pick: Pick | null = null
 
     if (isWeekend && remaining >= 40 && items.length >= 1) {
-      pick = nextExercise(true) // long-form first on weekends when time allows
+      pick = nextExercise(true)
     }
     if (!pick) pick = alternate % 2 === 0 ? nextNewLearning() : nextExercise(false)
     if (!pick) pick = alternate % 2 === 0 ? nextExercise(false) : nextNewLearning()
@@ -278,8 +457,7 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
       stalls += 1
       continue
     }
-    // Respect the budget unless we'd otherwise add nothing this round.
-    if (pick.item.estimateMinutes > remaining && items.length > (dueCount > 0 ? 1 : 0)) {
+    if (pick.item.estimateMinutes > remaining && items.length > 1) {
       stalls += 1
       continue
     }
@@ -287,6 +465,7 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
     spent += pick.item.estimateMinutes
     usedTracks.push(pick.item.trackSlug)
     usedCompetencies.add(pick.competencyId)
+    if (pick.exerciseId) usedExercises.add(pick.exerciseId)
     stalls = 0
   }
 

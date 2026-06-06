@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { highlightCode } from "@/lib/theme/shiki"
 
 /**
  * GET /api/tracks/[slug] — one track expanded into its full tree: modules →
@@ -66,6 +67,25 @@ export async function GET(
 
   const lessonByCompetency = new Map((lessons ?? []).map((l) => [l.competency_id, l]))
 
+  // Pre-highlight template code with Shiki (the shared emerald theme) server-side,
+  // so the client lesson view renders themed code matching the app — no plain
+  // <pre>, no client-side Shiki bundle.
+  const templateHtmlByCompetency = new Map<string, string>()
+  await Promise.all(
+    (lessons ?? [])
+      .filter((l) => (l.template_code ?? "").trim().length > 0)
+      .map(async (l) => {
+        try {
+          templateHtmlByCompetency.set(
+            l.competency_id,
+            await highlightCode(l.template_code, "javascript"),
+          )
+        } catch {
+          // fall back to the raw template (lesson view renders a plain frame)
+        }
+      }),
+  )
+
   const unitCountByCompetency = (units ?? []).reduce<Record<string, number>>((acc, u) => {
     acc[u.competency_id] = (acc[u.competency_id] ?? 0) + 1
     return acc
@@ -104,6 +124,7 @@ export async function GET(
         ? {
             bodyMarkdown: lesson.body_md,
             templateCode: lesson.template_code,
+            templateHtml: templateHtmlByCompetency.get(competency.id) ?? null,
             pitfallsMarkdown: lesson.pitfalls_md,
           }
         : null,

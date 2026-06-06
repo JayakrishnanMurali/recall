@@ -1,15 +1,17 @@
 import { NextResponse } from "next/server"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { getServerSettings } from "@/lib/settings/server"
 import { reviewCard, type RecallGradeLabel } from "@/lib/fsrs/scheduler"
 
 const VALID_GRADES: RecallGradeLabel[] = ["Again", "Hard", "Good", "Easy"]
 
 /**
  * POST /api/review/grade — grade a flashcard review and reschedule its FSRS
- * card (PRD §06). Body: { cardId, grade, targetRetention? }.
+ * card (PRD §06). Body: { cardId, grade }. Target retention is read from the
+ * stored settings, not the request.
  */
 export async function POST(request: Request) {
-  let body: { cardId?: string; grade?: RecallGradeLabel; targetRetention?: number }
+  let body: { cardId?: string; grade?: RecallGradeLabel }
   try {
     body = await request.json()
   } catch {
@@ -27,7 +29,8 @@ export async function POST(request: Request) {
     .maybeSingle()
   if (!card) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 })
 
-  const review = reviewCard(card.fsrs_state, body.grade, body.targetRetention ?? 0.9)
+  const { targetRetention } = await getServerSettings(supabase)
+  const review = reviewCard(card.fsrs_state, body.grade, targetRetention)
   const { error } = await supabase
     .from("cards")
     .update({

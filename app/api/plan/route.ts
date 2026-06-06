@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { getServerSettings } from "@/lib/settings/server"
 import { generatePlan } from "@/lib/plan/generate"
 import { assessReachability } from "@/lib/plan/feasibility"
 import { computeReadiness } from "@/lib/readiness"
@@ -64,9 +65,11 @@ export async function POST(request: Request) {
   if (!body.goalDate) {
     return NextResponse.json({ error: "GOAL_DATE_REQUIRED" }, { status: 400 })
   }
+  const { perTrackConfig } = await getServerSettings(supabase)
   const plan = await generatePlan(supabase, {
     goalDate: body.goalDate,
     targets: body.targets ?? [],
+    perTrackConfig,
   })
   // Reflect the chosen targets on the companies table.
   if (plan.targets.length) {

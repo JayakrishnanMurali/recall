@@ -34,11 +34,21 @@ export async function POST() {
     }
   }
 
-  // Reset every card's schedule so all knowledge is due for review again.
+  // Problem re-solve cards are progress → delete them (they're recreated as you
+  // solve again). Knowledge cards become NEW (unscheduled) so the review queue
+  // starts empty and is re-introduced gradually — not all due at once.
+  const { error: problemCardError } = await supabase
+    .from("cards")
+    .delete()
+    .not("exercise_id", "is", null)
+  if (problemCardError) {
+    console.error("reset: failed deleting problem cards", problemCardError)
+    return NextResponse.json({ error: "RESET_FAILED", table: "cards" }, { status: 500 })
+  }
   const { error: cardError } = await supabase
     .from("cards")
-    .update({ fsrs_state: {}, last_grade: null, due_at: new Date().toISOString() })
-    .neq("id", ZERO_UUID)
+    .update({ fsrs_state: {}, last_grade: null, due_at: null })
+    .not("unit_id", "is", null)
   if (cardError) {
     console.error("reset: failed resetting cards", cardError)
     return NextResponse.json({ error: "RESET_FAILED", table: "cards" }, { status: 500 })

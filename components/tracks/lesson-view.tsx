@@ -9,9 +9,8 @@ import type { TrackLesson } from "@/lib/hooks/use-tracks"
  * surface for the mastery tracks (DSA template, JS/React/Browser internals
  * explanations). Three authored parts: the lesson body (markdown), an optional
  * template/skeleton (the DSA "blind template" or machine-coding starter), and
- * pitfalls. Code is shown in the emerald mono frame; full Shiki highlighting
- * lives in the static CodeBlock server component and isn't needed inside this
- * interactive (client) track view.
+ * pitfalls. Template code is highlighted with Shiki (the shared emerald theme)
+ * server-side and rendered here as themed HTML, matching the app's code style.
  */
 export function LessonView({ lesson }: { lesson: TrackLesson }) {
   const hasBody = lesson.bodyMarkdown.trim().length > 0
@@ -41,9 +40,16 @@ export function LessonView({ lesson }: { lesson: TrackLesson }) {
             icon={<Code2 className="size-3.5" aria-hidden />}
             text="Template"
           />
-          <pre className="recall-code overflow-x-auto rounded-lg border border-border bg-[#0c0f0e] px-4 py-3 font-mono text-[12.5px] leading-[1.7] text-[var(--code-foreground,#d6e6df)]">
-            <code>{lesson.templateCode}</code>
-          </pre>
+          {lesson.templateHtml ? (
+            <div
+              className="recall-code overflow-hidden rounded-lg border border-border bg-[#0c0f0e] text-[12.5px] leading-[1.7]"
+              dangerouslySetInnerHTML={{ __html: lesson.templateHtml }}
+            />
+          ) : (
+            <pre className="recall-code overflow-x-auto rounded-lg border border-border bg-[#0c0f0e] px-4 py-3 font-mono text-[12.5px] leading-[1.7] text-[var(--code-foreground,#d6e6df)]">
+              <code>{lesson.templateCode}</code>
+            </pre>
+          )}
         </section>
       ) : null}
 

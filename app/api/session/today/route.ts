@@ -26,18 +26,36 @@ export async function GET(request: Request) {
 
   let { data: session } = await supabase
     .from("sessions")
-    .select("id, date, items, status, minutes_budget")
+    .select("id, date, items, status, minutes_budget, completed_count")
     .eq("date", today)
     .maybeSingle()
 
   if (!session) {
-    const items = await composeSession({ date: today, minutesBudget, isWeekend })
+    const items = await composeSession({ date: today, minutesBudget, isWeekend, introduceNew: true })
     const { data: inserted } = await supabase
       .from("sessions")
       .insert({ date: today, items, status: "active", completed_count: 0, minutes_budget: minutesBudget })
-      .select("id, date, items, status, minutes_budget")
+      .select("id, date, items, status, minutes_budget, completed_count")
       .maybeSingle()
-    session = inserted ?? { id: "", date: today, items, status: "active", minutes_budget: minutesBudget }
+    session = inserted ?? {
+      id: "",
+      date: today,
+      items,
+      status: "active",
+      minutes_budget: minutesBudget,
+      completed_count: 0,
+    }
+  } else if ((session.completed_count ?? 0) === 0) {
+    // Nothing solved yet — re-compose so a capacity/track change made today takes
+    // effect right away. introduceNew=false keeps it side-effect-free (no extra
+    // new cards), and zero progress means nothing is lost. Once the first item is
+    // solved, the day's plan locks until tomorrow.
+    const items = await composeSession({ date: today, minutesBudget, isWeekend, introduceNew: false })
+    await supabase
+      .from("sessions")
+      .update({ items, minutes_budget: minutesBudget })
+      .eq("date", today)
+    session = { ...session, items, minutes_budget: minutesBudget }
   }
 
   let items = (session.items as ComposedItem[]) ?? []
@@ -59,11 +77,13 @@ export async function GET(request: Request) {
     )
   }
 
-  // Reconcile the review item: solved once nothing is due anymore.
+  // Reconcile the flip-review item: solved once no KNOWLEDGE (unit) cards are due.
+  // Due problem re-solves are separate exercise items, reconciled above.
   if (items.some((i) => i.kind === "review" && !isResolved(i))) {
     const { count } = await supabase
       .from("cards")
       .select("id", { count: "exact", head: true })
+      .not("unit_id", "is", null)
       .lte("due_at", new Date().toISOString())
     if ((count ?? 0) === 0) {
       items = items.map((i) =>

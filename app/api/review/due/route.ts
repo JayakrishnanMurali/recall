@@ -17,25 +17,74 @@ interface DueRow {
   } | null
 }
 
+function toItem(card: DueRow) {
+  const unit = card.knowledge_units
+  if (!unit) return null
+  const competency = unit.competencies
+  const track = competency?.tracks ?? null
+  return {
+    cardId: card.id,
+    type: unit.type,
+    front: unit.front,
+    back: unit.back,
+    trackName: track?.name ?? null,
+    trackSlug: track?.slug ?? "other",
+    competencyName: competency?.name ?? null,
+    fsrsState: card.fsrs_state ?? null,
+  }
+}
+
+const CARD_SELECT =
+  "id, due_at, fsrs_state, knowledge_units(type, front, back, competencies(name, tracks(name, slug)))"
+
 /**
- * GET /api/review/due — every due FSRS card across all tracks (PRD v3 §09), joined
- * knowledge_units → competencies → tracks. Cards are interleaved by track (round-
- * robin) rather than strict most-overdue order, so a single session spreads across
- * DSA, internals, design, and behavioral instead of front-loading one track.
+ * GET /api/review/due — the FSRS flip-card review queue (PRD v3 §09).
+ *  - default: every DUE card across all tracks, interleaved by track (round-robin)
+ *    so a session spreads across the graph instead of front-loading one track.
+ *  - ?competency=<slug>: that competency's cards (due first, then the rest) so you
+ *    can review a single competency in place (e.g. from a Tracks modal) — even if
+ *    nothing is strictly due yet.
  */
-export async function GET() {
+export async function GET(request: Request) {
   const supabase = createSupabaseServiceClient()
   const nowIso = new Date().toISOString()
+  const competencySlug = new URL(request.url).searchParams.get("competency")
 
+  // ── Competency-scoped (in-place review from Tracks) ─────────────────────────
+  if (competencySlug) {
+    const { data: competency } = await supabase
+      .from("competencies")
+      .select("id")
+      .eq("slug", competencySlug)
+      .maybeSingle()
+    if (!competency) return NextResponse.json({ items: [], nextDueAt: null })
+
+    const { data: unitRows } = await supabase
+      .from("knowledge_units")
+      .select("id")
+      .eq("competency_id", competency.id)
+    const unitIds = (unitRows ?? []).map((u) => u.id as string)
+    if (unitIds.length === 0) return NextResponse.json({ items: [], nextDueAt: null })
+
+    const { data: cards } = await supabase
+      .from("cards")
+      .select(CARD_SELECT)
+      .in("unit_id", unitIds)
+      .order("due_at", { ascending: true, nullsFirst: false })
+
+    const items = ((cards ?? []) as unknown as DueRow[])
+      .map(toItem)
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+    return NextResponse.json({ items, nextDueAt: null })
+  }
+
+  // ── Default: due across all tracks, interleaved ─────────────────────────────
   const { data: dueCards } = await supabase
     .from("cards")
-    .select(
-      "id, due_at, fsrs_state, knowledge_units(type, front, back, competencies(name, tracks(name, slug)))",
-    )
+    .select(CARD_SELECT)
     .lte("due_at", nowIso)
     .order("due_at", { ascending: true })
 
-  // The soonest card coming due (so the caught-up screen can say "back in ~6m").
   const { data: upcoming } = await supabase
     .from("cards")
     .select("due_at")
@@ -48,22 +97,7 @@ export async function GET() {
   if (rows.length === 0) return NextResponse.json({ items: [], nextDueAt })
 
   const items = rows
-    .map((card) => {
-      const unit = card.knowledge_units
-      if (!unit) return null
-      const competency = unit.competencies
-      const track = competency?.tracks ?? null
-      return {
-        cardId: card.id,
-        type: unit.type,
-        front: unit.front,
-        back: unit.back,
-        trackName: track?.name ?? null,
-        trackSlug: track?.slug ?? "other",
-        competencyName: competency?.name ?? null,
-        fsrsState: card.fsrs_state ?? null,
-      }
-    })
+    .map(toItem)
     .filter((item): item is NonNullable<typeof item> => item !== null)
 
   // Interleave by track: round-robin across per-track queues (each already in
