@@ -6,7 +6,10 @@ import {
   BookOpenCheck,
   Check,
   CalendarClock,
+  ChevronLeft,
+  ChevronRight,
   FileText,
+  Flag,
   Focus,
   Lightbulb,
   Lock,
@@ -108,12 +111,29 @@ function useActiveTimer(active: boolean) {
  * (Monaco + LeetCode), behavioral → STAR editor, explain → from-memory textarea,
  * design → design canvas textarea, drill → blind-template Monaco.
  */
+export interface ExamControls {
+  index: number
+  total: number
+  /** Countdown label, e.g. "32:10". */
+  remaining: string
+  /** True once the timer hits zero. */
+  expired?: boolean
+  onPrev: () => void
+  onNext: () => void
+  onJump: (index: number) => void
+  onFinish: () => void
+}
+
 export function ExerciseWorkbench({
   exercise,
   context,
+  exam,
 }: {
   exercise: WorkbenchExercise
   context: WorkbenchContext
+  /** When present, the workbench runs as a full-screen mock exam: a timer +
+   *  question palette + Finish HUD in the toolbar, and full-viewport height. */
+  exam?: ExamControls
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const key = exercise.slug
@@ -393,24 +413,31 @@ export function ExerciseWorkbench({
         ref={containerRef}
         className={cn(
           "flex flex-col bg-background data-[fullscreen=true]:h-screen",
-          zen ? "h-svh" : "h-[calc(100svh-3.5rem)]",
+          exam || zen ? "h-svh" : "h-[calc(100svh-3.5rem)]",
         )}
         data-fullscreen={isFullscreen}
       >
+        {exam ? <ExamBar exam={exam} title={exercise.title} /> : null}
         <div className="flex items-center gap-2 border-b border-border px-4 py-2">
-          <div
-            className={cn(
-              "mr-auto flex items-center gap-1.5 font-mono text-xs",
-              timerStopped ? "text-primary" : "text-muted-foreground",
-            )}
-          >
-            {timerStopped ? (
-              <Check className="size-3.5" aria-hidden />
-            ) : (
-              <Timer className="size-3.5" aria-hidden />
-            )}
-            <span className="tabular-nums">{formatClock(elapsed)}</span>
-          </div>
+          {exam ? (
+            // The exam HUD countdown above is the authoritative timer; hide the
+            // per-session active-time counter so it doesn't look like it resets.
+            <div className="mr-auto" />
+          ) : (
+            <div
+              className={cn(
+                "mr-auto flex items-center gap-1.5 font-mono text-xs",
+                timerStopped ? "text-primary" : "text-muted-foreground",
+              )}
+            >
+              {timerStopped ? (
+                <Check className="size-3.5" aria-hidden />
+              ) : (
+                <Timer className="size-3.5" aria-hidden />
+              )}
+              <span className="tabular-nums">{formatClock(elapsed)}</span>
+            </div>
+          )}
 
           <Select
             value={layout.preset}
@@ -495,6 +522,67 @@ export function ExerciseWorkbench({
         existingNote={noteData?.note ?? null}
       />
     </>
+  )
+}
+
+/** The mock-exam HUD strip (HackerRank-style): question palette, countdown, and
+ *  Finish — rendered above the workbench toolbar only in exam mode. */
+function ExamBar({ exam, title }: { exam: ExamControls; title: string }) {
+  return (
+    <div className="flex items-center gap-3 border-b border-border bg-elevated/60 px-4 py-2">
+      <span className="flex shrink-0 items-center gap-1.5 text-sm font-medium">
+        <Flag className="size-4 text-primary" aria-hidden />
+        Mock
+      </span>
+      {exam.total > 1 ? (
+        <div className="flex items-center gap-1">
+          {Array.from({ length: exam.total }).map((_, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => exam.onJump(i)}
+              aria-label={`Question ${i + 1}`}
+              className={cn(
+                "flex size-7 items-center justify-center rounded-md border font-mono text-xs transition-colors",
+                i === exam.index
+                  ? "border-primary bg-primary/15 text-primary"
+                  : "border-border text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {i + 1}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <span className="hidden min-w-0 truncate text-xs text-muted-foreground sm:block">{title}</span>
+      <span
+        className={cn(
+          "ml-auto flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-sm tabular-nums",
+          exam.expired
+            ? "border-destructive/40 bg-destructive/10 text-destructive"
+            : "border-primary/40 bg-primary/10 text-primary",
+        )}
+      >
+        <Timer className="size-3.5" aria-hidden />
+        {exam.remaining}
+      </span>
+      <div className="flex shrink-0 items-center gap-1">
+        <Button size="icon" variant="ghost" onClick={exam.onPrev} disabled={exam.index === 0}>
+          <ChevronLeft className="size-4" aria-hidden />
+        </Button>
+        <Button
+          size="icon"
+          variant="ghost"
+          onClick={exam.onNext}
+          disabled={exam.index >= exam.total - 1}
+        >
+          <ChevronRight className="size-4" aria-hidden />
+        </Button>
+        <Button size="sm" onClick={exam.onFinish}>
+          Finish
+        </Button>
+      </div>
+    </div>
   )
 }
 

@@ -1,6 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { toast } from "sonner"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import {
@@ -11,11 +13,18 @@ import {
   CircleSlash,
   Timer as TimerIcon,
   Building2,
+  Minus,
+  Plus,
+  Code2,
+  Layout,
+  Server,
+  MessageSquare,
+  ChevronDown,
+  type LucideIcon,
 } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
@@ -46,17 +55,24 @@ interface MockRow {
   type: MockType
   scheduledAt: string | null
   outcome: { score?: number; verdict?: string } | null
+  minutes: number | null
   notes: string | null
   companySlug: string | null
   companyName: string | null
   createdAt: string
 }
 
-const MOCK_TYPES: { value: MockType; label: string; minutes: number }[] = [
-  { value: "coding", label: "Coding", minutes: 45 },
-  { value: "fe-design", label: "FE System Design", minutes: 45 },
-  { value: "sys-design", label: "System Design", minutes: 45 },
-  { value: "behavioral", label: "Behavioral", minutes: 30 },
+const MOCK_TYPES: {
+  value: MockType
+  label: string
+  minutes: number
+  blurb: string
+  icon: LucideIcon
+}[] = [
+  { value: "coding", label: "Coding", minutes: 45, blurb: "DSA under the clock", icon: Code2 },
+  { value: "fe-design", label: "FE System Design", minutes: 45, blurb: "Design a complex UI", icon: Layout },
+  { value: "sys-design", label: "System Design", minutes: 45, blurb: "Distributed systems", icon: Server },
+  { value: "behavioral", label: "Behavioral", minutes: 30, blurb: "STAR stories, live", icon: MessageSquare },
 ]
 
 const TYPE_META = Object.fromEntries(MOCK_TYPES.map((t) => [t.value, t])) as Record<
@@ -77,6 +93,7 @@ function hasOutcome(outcome: MockRow["outcome"]): boolean {
 
 export default function MocksPage() {
   const queryClient = useQueryClient()
+  const router = useRouter()
   const { data: companyData } = useCompanies()
   const companies = companyData?.companies ?? []
 
@@ -87,6 +104,8 @@ export default function MocksPage() {
 
   const [type, setType] = useState<MockType>("coding")
   const [companySlug, setCompanySlug] = useState<string>(NO_COMPANY)
+  const [count, setCount] = useState(2)
+  const [minutes, setMinutes] = useState(45)
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["mocks"] })
@@ -94,19 +113,24 @@ export default function MocksPage() {
   }
 
   const create = useMutation({
-    mutationFn: (when: string) =>
+    mutationFn: (vars: { when: string; run: boolean }) =>
       apiFetch<{ id: string | null }>("/api/mock", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           type,
           companySlug: companySlug === NO_COMPANY ? null : companySlug,
-          scheduledAt: when,
+          scheduledAt: vars.when,
+          count,
+          minutes,
         }),
       }),
-    onSuccess: (_res, when) => {
-      const startedNow = Math.abs(new Date(when).getTime() - Date.now()) < 60_000
-      toast.success(startedNow ? "Mock started — timer's running." : "Mock scheduled.")
+    onSuccess: (res, vars) => {
+      if (vars.run && res.id) {
+        router.push(`/mocks/${res.id}/run`)
+        return
+      }
+      toast.success("Mock scheduled.")
       invalidate()
     },
     onError: () => toast.error("Couldn't create the mock."),
@@ -121,46 +145,71 @@ export default function MocksPage() {
     (m) => m.scheduledAt && new Date(m.scheduledAt).getTime() > now && !hasOutcome(m.outcome),
   )
   const logged = mocks.filter((m) => hasOutcome(m.outcome))
-  const selected = TYPE_META[type]
+
+  const passedCount = logged.filter((m) => isPassed(m.outcome)).length
+  const scores = logged
+    .map((m) => m.outcome?.score)
+    .filter((s): s is number => typeof s === "number")
+  const avgScore = scores.length
+    ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)
+    : null
 
   return (
     <PageContainer
       title="Mocks"
-      description="Loop simulations — the signal that you can perform under interview conditions, not just solve in isolation."
-    >
-      {/* ── Run a mock ───────────────────────────────────────────────────── */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-sm">
-            <Play className="size-4 text-primary" aria-hidden />
-            Run a mock
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          {/* Type — segmented */}
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Type</Label>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-              {MOCK_TYPES.map((option) => (
-                <Button
-                  key={option.value}
-                  type="button"
-                  size="sm"
-                  variant={type === option.value ? "default" : "outline"}
-                  className="justify-center"
-                  onClick={() => setType(option.value)}
-                >
-                  {option.label}
-                </Button>
-              ))}
-            </div>
+      description="Loop simulations under interview conditions — full-screen, timed, scored."
+      actions={
+        logged.length > 0 ? (
+          <div className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
+            <Pill>{logged.length} run</Pill>
+            <Pill>{Math.round((passedCount / logged.length) * 100)}% pass</Pill>
+            {avgScore !== null ? <Pill>avg {avgScore}</Pill> : null}
           </div>
+        ) : undefined
+      }
+    >
+      {/* ── Start: type cards + control bar ──────────────────────────────── */}
+      <section>
+        <h2 className="mb-3 text-sm font-medium text-muted-foreground">Pick a round</h2>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {MOCK_TYPES.map((option) => {
+            const active = type === option.value
+            const Icon = option.icon
+            return (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setType(option.value)}
+                className={cn(
+                  "group flex flex-col gap-2.5 rounded-2xl border p-4 text-left transition-colors",
+                  active
+                    ? "border-primary/50 bg-primary/[0.07] ring-1 ring-primary/25"
+                    : "border-border bg-card hover:border-border-strong",
+                )}
+              >
+                <span
+                  className={cn(
+                    "flex size-10 items-center justify-center rounded-xl transition-colors",
+                    active ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary",
+                  )}
+                >
+                  <Icon className="size-5" aria-hidden />
+                </span>
+                <span className="text-sm font-semibold leading-tight">{option.label}</span>
+                <span className="text-xs leading-snug text-muted-foreground">{option.blurb}</span>
+                <span className="mt-auto flex items-center gap-1 font-mono text-[10px] text-muted-foreground">
+                  <Clock className="size-3" aria-hidden /> {option.minutes} min
+                </span>
+              </button>
+            )
+          })}
+        </div>
 
-          {/* Company */}
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Target company (optional)</Label>
+        {/* Control bar */}
+        <div className="mt-3 flex flex-wrap items-end gap-x-6 gap-y-4 rounded-2xl border border-border bg-card p-4 ring-1 ring-foreground/10">
+          <Field label="Target company">
             <Select value={companySlug} onValueChange={setCompanySlug}>
-              <SelectTrigger className="w-full sm:w-72">
+              <SelectTrigger className="w-52">
                 <SelectValue placeholder="Any" />
               </SelectTrigger>
               <SelectContent>
@@ -172,32 +221,68 @@ export default function MocksPage() {
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </Field>
 
-          {/* Actions */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-            <p className="text-xs text-muted-foreground">
-              {selected.label} · <span className="text-foreground">~{selected.minutes} min</span> timed
-            </p>
+          <Field label="Questions">
             <div className="flex items-center gap-2">
-              <SchedulePopover
-                pending={create.isPending}
-                onSchedule={(iso) => create.mutate(iso)}
-              />
               <Button
-                disabled={create.isPending}
-                onClick={() => create.mutate(new Date().toISOString())}
+                type="button"
+                size="icon"
+                variant="outline"
+                onClick={() => setCount((c) => Math.max(1, c - 1))}
+                disabled={count <= 1}
+                aria-label="Fewer questions"
               >
-                <Play className="size-3.5" aria-hidden /> Start now
+                <Minus className="size-4" aria-hidden />
+              </Button>
+              <span className="w-6 text-center font-mono text-sm tabular-nums">{count}</span>
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                onClick={() => setCount((c) => Math.min(4, c + 1))}
+                disabled={count >= 4}
+                aria-label="More questions"
+              >
+                <Plus className="size-4" aria-hidden />
               </Button>
             </div>
+          </Field>
+
+          <Field label="Time limit">
+            <Select value={String(minutes)} onValueChange={(v) => setMinutes(Number(v))}>
+              <SelectTrigger className="w-28">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {[15, 30, 45, 60, 90, 120].map((m) => (
+                  <SelectItem key={m} value={String(m)}>
+                    {m} min
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+
+          <div className="ml-auto flex items-center gap-2">
+            <SchedulePopover
+              pending={create.isPending}
+              onSchedule={(iso) => create.mutate({ when: iso, run: false })}
+            />
+            <Button
+              size="lg"
+              disabled={create.isPending}
+              onClick={() => create.mutate({ when: new Date().toISOString(), run: true })}
+            >
+              <Play className="size-4" aria-hidden /> Start now
+            </Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       {/* ── In progress ──────────────────────────────────────────────────── */}
       {inProgress.length > 0 ? (
-        <section className="mt-6">
+        <section className="mt-8">
           <h2 className="mb-3 flex items-center gap-2 text-sm font-medium">
             <TimerIcon className="size-4 text-primary" aria-hidden />
             In progress
@@ -211,38 +296,52 @@ export default function MocksPage() {
       ) : null}
 
       {/* ── Upcoming ─────────────────────────────────────────────────────── */}
-      <section className="mt-6">
-        <h2 className="mb-3 text-sm font-medium">Upcoming</h2>
-        {isLoading ? (
-          <EmptyLine>Loading…</EmptyLine>
-        ) : upcoming.length === 0 ? (
-          <EmptyLine>Nothing scheduled. Hit “Start now” to run one immediately.</EmptyLine>
-        ) : (
+      {upcoming.length > 0 ? (
+        <section className="mt-8">
+          <h2 className="mb-3 text-sm font-medium text-muted-foreground">Upcoming</h2>
           <div className="space-y-2">
             {upcoming.map((mock) => (
               <MockCard key={mock.id} mock={mock} state="upcoming" onLogged={invalidate} />
             ))}
           </div>
-        )}
-      </section>
+        </section>
+      ) : null}
 
-      {/* ── Logged ───────────────────────────────────────────────────────── */}
-      {logged.length > 0 ? (
-        <section className="mt-6">
-          <h2 className="mb-3 text-sm font-medium text-muted-foreground">Logged</h2>
+      {/* ── History ──────────────────────────────────────────────────────── */}
+      <section className="mt-8">
+        <h2 className="mb-3 text-sm font-medium text-muted-foreground">History</h2>
+        {isLoading ? (
+          <EmptyLine>Loading…</EmptyLine>
+        ) : logged.length === 0 ? (
+          <EmptyLine>No mocks run yet. Pick a round above and hit “Start now”.</EmptyLine>
+        ) : (
           <div className="space-y-2">
             {logged.map((mock) => (
               <MockCard key={mock.id} mock={mock} state="logged" onLogged={invalidate} />
             ))}
           </div>
-        </section>
-      ) : null}
+        )}
+      </section>
     </PageContainer>
   )
 }
 
-/** shadcn date + time picker: Popover → Calendar + time Input. Replaces the
- * native datetime-local. */
+function Pill({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="rounded-full border border-border bg-card px-2.5 py-1">{children}</span>
+  )
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-xs text-muted-foreground">{label}</Label>
+      {children}
+    </div>
+  )
+}
+
+/** shadcn date + time picker: Popover → Calendar + time Input. */
 function SchedulePopover({
   onSchedule,
   pending,
@@ -267,8 +366,9 @@ function SchedulePopover({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline">
-          <CalendarDays className="size-3.5" aria-hidden /> Schedule
+        <Button variant="outline" size="lg">
+          <CalendarDays className="size-4" aria-hidden /> Schedule
+          <ChevronDown className="size-3.5 opacity-60" aria-hidden />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="end">
@@ -299,7 +399,7 @@ function SchedulePopover({
 
 function EmptyLine({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-xl border border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground ring-1 ring-foreground/10">
+    <p className="rounded-2xl border border-dashed border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
       {children}
     </p>
   )
@@ -340,9 +440,13 @@ function MockCard({
   onLogged: () => void
 }) {
   const meta = TYPE_META[mock.type]
+  const Icon = meta.icon
   const passed = isPassed(mock.outcome)
   return (
-    <div className="flex items-center gap-4 rounded-xl border border-border bg-card px-4 py-3.5 ring-1 ring-foreground/10">
+    <div className="flex items-center gap-4 rounded-2xl border border-border bg-card px-4 py-3.5 ring-1 ring-foreground/10">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <Icon className="size-5" aria-hidden />
+      </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium">{meta.label}</span>
@@ -367,11 +471,23 @@ function MockCard({
 
       {state === "in-progress" ? (
         <div className="flex items-center gap-3">
-          <ElapsedTimer since={mock.scheduledAt!} targetMinutes={meta.minutes} />
+          <ElapsedTimer since={mock.scheduledAt!} targetMinutes={mock.minutes ?? meta.minutes} />
+          <Button asChild size="sm">
+            <Link href={`/mocks/${mock.id}/run`}>
+              <Play className="size-3.5" aria-hidden /> Resume
+            </Link>
+          </Button>
           <OutcomeDialog mock={mock} onLogged={onLogged} />
         </div>
       ) : state === "upcoming" ? (
-        <OutcomeDialog mock={mock} onLogged={onLogged} triggerLabel="Log outcome" />
+        <div className="flex items-center gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/mocks/${mock.id}/run`}>
+              <Play className="size-3.5" aria-hidden /> Start
+            </Link>
+          </Button>
+          <OutcomeDialog mock={mock} onLogged={onLogged} triggerLabel="Log" />
+        </div>
       ) : (
         <span
           className={cn(
@@ -448,9 +564,10 @@ function OutcomeDialog({
                 type="button"
                 variant={verdict === "fail" ? "default" : "outline"}
                 onClick={() => setVerdict("fail")}
-                className={
-                  verdict === "fail" ? "bg-destructive text-white hover:bg-destructive/90" : "text-muted-foreground"
-                }
+                className={cn(
+                  verdict === "fail" && "bg-destructive text-white hover:bg-destructive/90",
+                  verdict !== "fail" && "text-muted-foreground",
+                )}
               >
                 <CircleSlash className="size-3.5" aria-hidden /> Fail
               </Button>

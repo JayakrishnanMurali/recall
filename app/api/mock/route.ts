@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { pickMockPlan } from "@/lib/mock/plan"
 import type { MockType } from "@/lib/types"
 
 const VALID_TYPES: MockType[] = ["coding", "fe-design", "sys-design", "behavioral"]
@@ -8,7 +9,7 @@ interface MockRow {
   id: string
   type: MockType
   scheduled_at: string | null
-  outcome: { score?: number; verdict?: string; perRound?: unknown[] } | null
+  outcome: { score?: number; verdict?: string; minutes?: number; perRound?: unknown[] } | null
   notes: string | null
   created_at: string
   companies: { slug: string; name: string } | null
@@ -31,6 +32,7 @@ export async function GET() {
     type: mock.type,
     scheduledAt: mock.scheduled_at,
     outcome: mock.outcome ?? null,
+    minutes: mock.outcome?.minutes ?? null,
     notes: mock.notes ?? null,
     companySlug: mock.companies?.slug ?? null,
     companyName: mock.companies?.name ?? null,
@@ -49,7 +51,8 @@ export async function POST(request: Request) {
     type?: MockType
     companySlug?: string | null
     scheduledAt?: string | null
-    outcome?: Record<string, unknown> | null
+    count?: number
+    minutes?: number
     notes?: string | null
   }
   try {
@@ -73,13 +76,21 @@ export async function POST(request: Request) {
     companyId = (company?.id as string | undefined) ?? null
   }
 
+  // Freeze the question set now so the runner is stable across reloads. The plan
+  // lives in outcome.plan; the result (verdict/score) is written over the top of
+  // it on finish (PATCH), keeping outcome.plan.
+  const defaultCount = body.type === "coding" ? 2 : 1
+  const plan = await pickMockPlan(supabase, body.type, body.count ?? defaultCount)
+  const defaultMinutes = body.type === "behavioral" ? 30 : 45
+  const minutes = Math.max(5, Math.min(180, Math.round(body.minutes ?? defaultMinutes)))
+
   const { data: inserted, error } = await supabase
     .from("mocks")
     .insert({
       type: body.type,
       company_id: companyId,
       scheduled_at: body.scheduledAt ?? null,
-      outcome: body.outcome ?? {},
+      outcome: { plan, minutes },
       notes: body.notes ?? null,
     })
     .select("id")

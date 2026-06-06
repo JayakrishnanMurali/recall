@@ -1,30 +1,37 @@
-"use client"
+"use client";
 
-import Link from "next/link"
-import { TrendingUp, CalendarClock, Hand, Trophy, AlertTriangle, Timer } from "lucide-react"
-import { PageContainer } from "@/components/page-container"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Progress } from "@/components/ui/progress"
-import { CompanyReadinessList } from "@/components/readiness/company-readiness-list"
-import { ReachabilityPanel } from "@/components/readiness/reachability-panel"
-import { TrackRadar } from "@/components/readiness/track-radar"
-import { ReadinessTrend } from "@/components/readiness/readiness-trend"
-import { useReadiness } from "@/lib/hooks/use-readiness"
-import { cn } from "@/lib/utils"
+import Link from "next/link";
+import {
+  TrendingUp,
+  CalendarClock,
+  Hand,
+  Trophy,
+  AlertTriangle,
+  Timer,
+} from "lucide-react";
+import { PageContainer } from "@/components/page-container";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { CompanyReadinessList } from "@/components/readiness/company-readiness-list";
+import { ReachabilityPanel } from "@/components/readiness/reachability-panel";
+import { TrackRadar } from "@/components/readiness/track-radar";
+import { ReadinessTrend } from "@/components/readiness/readiness-trend";
+import { useReadiness } from "@/lib/hooks/use-readiness";
+import { cn } from "@/lib/utils";
 
 /** competency slug → readable label. */
 function humanize(slug: string): string {
   return slug
     .split("-")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ")
+    .join(" ");
 }
 
 /** Tints a Progress bar's indicator by mastery tier (strong / partial / weak). */
 function masteryBarColor(mastery: number): string {
-  if (mastery >= 80) return "[&_[data-slot=progress-indicator]]:bg-primary"
-  if (mastery >= 40) return "[&_[data-slot=progress-indicator]]:bg-warning"
-  return "[&_[data-slot=progress-indicator]]:bg-destructive"
+  if (mastery >= 80) return "[&_[data-slot=progress-indicator]]:bg-primary";
+  if (mastery >= 40) return "[&_[data-slot=progress-indicator]]:bg-warning";
+  return "[&_[data-slot=progress-indicator]]:bg-destructive";
 }
 
 function StatTile({
@@ -33,10 +40,10 @@ function StatTile({
   value,
   sub,
 }: {
-  icon: React.ElementType
-  label: string
-  value: string
-  sub?: string
+  icon: React.ElementType;
+  label: string;
+  value: string;
+  sub?: string;
 }) {
   return (
     <Card>
@@ -48,24 +55,28 @@ function StatTile({
           <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
             {label}
           </p>
-          <p className="text-xl font-semibold tracking-tight tabular-nums">{value}</p>
-          {sub ? <p className="truncate text-[11px] text-muted-foreground">{sub}</p> : null}
+          <p className="text-xl font-semibold tracking-tight tabular-nums">
+            {value}
+          </p>
+          {sub ? (
+            <p className="truncate text-[11px] text-muted-foreground">{sub}</p>
+          ) : null}
         </div>
       </CardContent>
     </Card>
-  )
+  );
 }
 
 export default function ReadinessPage() {
-  const { data, isLoading } = useReadiness()
+  const { data, isLoading } = useReadiness();
 
-  const overall = data?.overall ?? 0
-  const daysToGoal = data?.daysToGoal ?? null
-  const unaidedPercent = data?.unaidedPercent ?? 0
-  const mocksPassed = data?.mocksPassed ?? 0
-  const mocksTotal = data?.mocksTotal ?? 0
-  const perTrack = data?.perTrack ?? {}
-  const trend = data?.trend ?? []
+  const overall = data?.overall ?? 0;
+  const daysToGoal = data?.daysToGoal ?? null;
+  const unaidedPercent = data?.unaidedPercent ?? 0;
+  const mocksPassed = data?.mocksPassed ?? 0;
+  const mocksTotal = data?.mocksTotal ?? 0;
+  const perTrack = data?.perTrack ?? {};
+  const trend = data?.trend ?? [];
 
   const companies = (data?.perCompany ?? []).map((company) => ({
     slug: company.companySlug,
@@ -73,12 +84,12 @@ export default function ReadinessPage() {
     score: company.score,
     band: company.band,
     blocker: company.blocker,
-  }))
+  }));
 
   // Weakest competencies by mastery (ascending), only those with evidence so far.
   const weakest = [...(data?.competencies ?? [])]
     .sort((a, b) => a.mastery - b.mastery)
-    .slice(0, 6)
+    .slice(0, 6);
 
   return (
     <PageContainer
@@ -115,7 +126,9 @@ export default function ReadinessPage() {
 
       {/* (b) Company readiness — the centerpiece */}
       <section className="mt-8">
-        <h2 className="mb-3 text-sm font-medium text-foreground">Company readiness</h2>
+        <h2 className="mb-3 text-sm font-medium text-foreground">
+          Company readiness
+        </h2>
         <CompanyReadinessList companies={companies} />
       </section>
 
@@ -141,13 +154,19 @@ export default function ReadinessPage() {
               </p>
             ) : (
               weakest.map((competency) => (
-                <div key={competency.competencySlug} className="flex items-center gap-3">
+                <div
+                  key={competency.competencySlug}
+                  className="flex items-center gap-3"
+                >
                   <span className="w-44 shrink-0 truncate text-sm">
                     {humanize(competency.competencySlug)}
                   </span>
                   <Progress
                     value={Math.max(2, competency.mastery)}
-                    className={cn("h-2 flex-1", masteryBarColor(competency.mastery))}
+                    className={cn(
+                      "h-2 flex-1",
+                      masteryBarColor(competency.mastery),
+                    )}
                   />
                   <span className="w-16 text-right font-mono text-xs text-muted-foreground tabular-nums">
                     {competency.mastery} · {competency.evidenceCount}ev
@@ -162,21 +181,16 @@ export default function ReadinessPage() {
       {/* (f) Blocking footer — "problems solved" lives here, demoted */}
       <footer className="mt-6 flex flex-col gap-2 rounded-xl border border-border bg-elevated/40 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
         <span className="flex items-center gap-2 text-muted-foreground">
-          <AlertTriangle className="size-4 text-warning" aria-hidden />
-          Reviews due feed retention — clear them in{" "}
-          <Link href="/review" className="text-primary underline-offset-4 hover:underline">
-            Review
-          </Link>
-          .
-        </span>
-        <span className="flex items-center gap-2 text-muted-foreground">
           <Timer className="size-4 text-primary" aria-hidden />
           Next mock:{" "}
-          <Link href="/mocks" className="text-primary underline-offset-4 hover:underline">
+          <Link
+            href="/mocks"
+            className="text-primary underline-offset-4 hover:underline"
+          >
             schedule one
           </Link>
         </span>
       </footer>
     </PageContainer>
-  )
+  );
 }

@@ -1,317 +1,235 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { Play, Send, Timer, Check, CircleDot, Flag } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Trophy, CircleSlash } from "lucide-react"
 import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from "@/components/ui/resizable"
-import { CodeEditor } from "@/components/solve/code-editor"
-import { useProblem } from "@/lib/hooks/use-problem"
-import { runInSandbox, type RunOutcome } from "@/lib/run/sandbox"
+  ExerciseWorkbench,
+  type ExamControls,
+  type WorkbenchContext,
+  type WorkbenchExercise,
+} from "@/components/solve/exercise-workbench"
+import { Button } from "@/components/ui/button"
+import { Label } from "@/components/ui/label"
+import { Slider } from "@/components/ui/slider"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { apiFetch } from "@/lib/api"
-import { useSettingsStore } from "@/lib/stores/settings-store"
+import type { MockType } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-export interface MockProblem {
-  slug: string
-  title: string
-  difficulty: "Easy" | "Medium" | "Hard"
+export interface MockQuestion {
+  exercise: WorkbenchExercise
+  context: WorkbenchContext
 }
 
-type Status = "idle" | "attempted" | "accepted"
-
-export interface MockSummary {
-  score: number
-  solvedCount: number
-  total: number
-  timeUsedS: number
-  problems: { slug: string; title: string; difficulty: MockProblem["difficulty"]; accepted: boolean }[]
-}
-
-function clock(total: number) {
+function clock(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000))
   const m = Math.floor(total / 60)
   const s = total % 60
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+  return `${m}:${String(s).padStart(2, "0")}`
 }
 
-const difficultyColor: Record<string, string> = {
-  Easy: "text-primary",
-  Medium: "text-warning",
-  Hard: "text-destructive",
-}
-
+/**
+ * Full-screen mock runner (HackerRank-style, our theme): drives the shared Solve
+ * workbench one question at a time under a countdown + question palette (the
+ * ExamControls HUD), then logs the outcome. Editor state per question persists in
+ * the editor store, so jumping between questions keeps your code.
+ */
 export function MockRunner({
-  problems,
+  mockId,
+  type,
+  scheduledAt,
   minutes,
-  onFinish,
+  questions,
 }: {
-  problems: MockProblem[]
+  mockId: string
+  type: MockType
+  scheduledAt: string
   minutes: number
-  onFinish: (summary: MockSummary) => void
+  questions: MockQuestion[]
 }) {
-  const editorPrefs = useSettingsStore((state) => state.editor)
-  const overlayRef = useRef<HTMLDivElement>(null)
+  const router = useRouter()
+  const [index, setIndex] = useState(0)
+  const [finishOpen, setFinishOpen] = useState(false)
+  const [now, setNow] = useState<number | null>(null)
 
-  const [activeIndex, setActiveIndex] = useState(0)
-  const [remaining, setRemaining] = useState(minutes * 60)
-  const [status, setStatus] = useState<Record<string, Status>>({})
-  const [codeBySlug, setCodeBySlug] = useState<Record<string, string>>({})
-  const [runOutcome, setRunOutcome] = useState<RunOutcome | null>(null)
-  const [running, setRunning] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const finishedRef = useRef(false)
-
-  const active = problems[activeIndex]
-  const { data: problem } = useProblem(active.slug)
-  const code = codeBySlug[active.slug] ?? ""
-
-  // Enter fullscreen + warn before leaving while the mock is live.
   useEffect(() => {
-    overlayRef.current?.requestFullscreen?.().catch(() => {})
-    const warn = (event: BeforeUnloadEvent) => {
-      if (!finishedRef.current) event.preventDefault()
-    }
-    window.addEventListener("beforeunload", warn)
-    return () => {
-      window.removeEventListener("beforeunload", warn)
-      if (document.fullscreenElement) void document.exitFullscreen?.()
-    }
+    setNow(Date.now())
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
   }, [])
 
-  // Seed each problem's editor with its starter code once it loads.
-  useEffect(() => {
-    if (problem?.starterCode && codeBySlug[active.slug] === undefined) {
-      setCodeBySlug((prev) => ({ ...prev, [active.slug]: problem.starterCode ?? "" }))
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [problem?.starterCode, active.slug])
+  const endMs = new Date(scheduledAt).getTime() + minutes * 60_000
+  const remainingMs = now === null ? minutes * 60_000 : Math.max(0, endMs - now)
+  const expired = remainingMs <= 0
 
-  const finish = useCallback(() => {
-    if (finishedRef.current) return
-    finishedRef.current = true
-    const results = problems.map((p) => ({
-      slug: p.slug,
-      title: p.title,
-      difficulty: p.difficulty,
-      accepted: status[p.slug] === "accepted",
-    }))
-    const timeUsedS = minutes * 60 - remaining
-    apiFetch<{ score: number; solvedCount: number; total: number }>("/api/mock", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ durationS: minutes * 60, timeUsedS, problems: results }),
-    })
-      .then((res) => {
-        if (document.fullscreenElement) void document.exitFullscreen?.()
-        onFinish({ ...res, timeUsedS, problems: results })
-      })
-      .catch(() => {
-        if (document.fullscreenElement) void document.exitFullscreen?.()
-        const solvedCount = results.filter((r) => r.accepted).length
-        onFinish({ score: 0, solvedCount, total: results.length, timeUsedS, problems: results })
-      })
-  }, [problems, status, minutes, remaining, onFinish])
+  const current = questions[index]
+  const exam: ExamControls = {
+    index,
+    total: questions.length,
+    remaining: clock(remainingMs),
+    expired,
+    onPrev: () => setIndex((i) => Math.max(0, i - 1)),
+    onNext: () => setIndex((i) => Math.min(questions.length - 1, i + 1)),
+    onJump: (i) => setIndex(i),
+    onFinish: () => setFinishOpen(true),
+  }
 
-  // Countdown; auto-finish at zero.
-  useEffect(() => {
-    if (remaining <= 0) {
-      finish()
-      return
-    }
-    const id = setInterval(() => setRemaining((r) => r - 1), 1000)
-    return () => clearInterval(id)
-  }, [remaining, finish])
-
-  const handleRun = useCallback(async () => {
-    setRunning(true)
-    try {
-      const outcome = await runInSandbox(code, problem?.exampleTestcases ?? "", problem?.expectedOutputs ?? [])
-      setRunOutcome(outcome)
-    } finally {
-      setRunning(false)
-    }
-  }, [code, problem?.exampleTestcases, problem?.expectedOutputs])
-
-  const handleSubmit = useCallback(async () => {
-    setSubmitting(true)
-    try {
-      const result = await apiFetch<{ accepted: boolean; statusMsg: string }>(
-        `/api/lc/submit/${active.slug}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code }),
-        },
-      )
-      setStatus((prev) => ({ ...prev, [active.slug]: result.accepted ? "accepted" : "attempted" }))
-      if (result.accepted) toast.success("Accepted ✓")
-      else toast.error(result.statusMsg || "Not accepted")
-    } catch {
-      toast.error("Submit failed.")
-    } finally {
-      setSubmitting(false)
-    }
-  }, [active.slug, code])
-
-  const solved = problems.filter((p) => status[p.slug] === "accepted").length
-  const low = remaining <= 60
+  if (!current) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-background">
+        <p className="text-sm text-muted-foreground">This mock has no questions.</p>
+      </div>
+    )
+  }
 
   return (
-    <div ref={overlayRef} className="fixed inset-0 z-[60] flex flex-col bg-background">
-      {/* Top bar */}
-      <div className="flex items-center gap-4 border-b border-border px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <Timer className={cn("size-5", low ? "text-destructive" : "text-primary")} aria-hidden />
-          <span className={cn("font-mono text-2xl font-semibold tabular-nums", low && "text-destructive")}>
-            {clock(remaining)}
-          </span>
-        </div>
-
-        <div className="mx-auto flex items-center gap-1.5">
-          {problems.map((p, index) => {
-            const st = status[p.slug] ?? "idle"
-            return (
-              <button
-                key={p.slug}
-                onClick={() => {
-                  setActiveIndex(index)
-                  setRunOutcome(null)
-                }}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors",
-                  index === activeIndex
-                    ? "border-border-strong bg-accent text-foreground"
-                    : "border-border text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <span
-                  className={cn(
-                    "size-1.5 rounded-full",
-                    st === "accepted" ? "bg-primary" : st === "attempted" ? "bg-warning" : "bg-border-strong",
-                  )}
-                />
-                Q{index + 1}
-              </button>
-            )
-          })}
-        </div>
-
-        <span className="font-mono text-xs text-muted-foreground">
-          {solved}/{problems.length} solved
-        </span>
-        <Button size="sm" variant="destructive" onClick={() => setConfirming(true)}>
-          <Flag className="size-3.5" aria-hidden /> Finish
-        </Button>
-      </div>
-
-      {/* IDE */}
-      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
-        <ResizablePanel defaultSize={42} minSize={25}>
-          <div className="flex h-full flex-col">
-            <div className="border-b border-border px-5 py-3">
-              <div className="flex items-center gap-3">
-                <h2 className="text-base font-semibold tracking-tight">{active.title}</h2>
-                <span className={cn("font-mono text-xs", difficultyColor[active.difficulty])}>
-                  {active.difficulty}
-                </span>
-              </div>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm">
-              {problem?.contentHtml ? (
-                <div className="lc-content" dangerouslySetInnerHTML={{ __html: problem.contentHtml }} />
-              ) : (
-                <p className="text-muted-foreground">Loading the problem…</p>
-              )}
-            </div>
-          </div>
-        </ResizablePanel>
-        <ResizableHandle withHandle />
-        <ResizablePanel defaultSize={58} minSize={30}>
-          <div className="flex h-full flex-col bg-[#0c0f0e]">
-            <div className="min-h-0 flex-1">
-              <CodeEditor
-                value={code}
-                onChange={(next) => setCodeBySlug((prev) => ({ ...prev, [active.slug]: next }))}
-                fontSize={editorPrefs.fontSize}
-                tabWidth={editorPrefs.tabWidth}
-                minimap={false}
-                wordWrap={editorPrefs.wordWrap}
-                vimMode={editorPrefs.vimMode}
-              />
-            </div>
-            <div className="flex max-h-[38%] min-h-[48px] flex-col border-t border-border">
-              <div className="flex items-center justify-between px-4 py-2">
-                <span className="font-mono text-[11px] text-muted-foreground">Tests</span>
-                <div className="flex items-center gap-2">
-                  <Button size="sm" variant="outline" onClick={handleRun} disabled={running}>
-                    <Play className="size-3.5" aria-hidden /> {running ? "Running…" : "Run"}
-                  </Button>
-                  <Button size="sm" onClick={handleSubmit} disabled={submitting}>
-                    <Send className="size-3.5" aria-hidden /> {submitting ? "Submitting…" : "Submit"}
-                  </Button>
-                </div>
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3 font-mono text-[11px]">
-                <RunResults outcome={runOutcome} running={running} />
-              </div>
-            </div>
-          </div>
-        </ResizablePanel>
-      </ResizablePanelGroup>
-
-      {/* Finish confirm (custom, above the overlay) */}
-      {confirming ? (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 ring-1 ring-foreground/10">
-            <h3 className="text-lg font-semibold">Finish the mock?</h3>
-            <p className="mt-1 text-sm text-muted-foreground">
-              You&apos;ve solved {solved} of {problems.length}. Submitting ends the mock and
-              scores it. You can&apos;t come back to this session.
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setConfirming(false)}>
-                Keep going
-              </Button>
-              <Button variant="destructive" onClick={finish}>
-                Submit & finish
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+    <div className="fixed inset-0 z-50 bg-background">
+      <ExerciseWorkbench
+        key={current.exercise.slug}
+        exercise={current.exercise}
+        context={current.context}
+        exam={exam}
+      />
+      <FinishDialog
+        open={finishOpen}
+        onOpenChange={setFinishOpen}
+        mockId={mockId}
+        type={type}
+        onDone={() => router.push("/mocks")}
+      />
     </div>
   )
 }
 
-function RunResults({ outcome, running }: { outcome: RunOutcome | null; running: boolean }) {
-  if (running) return <p className="text-muted-foreground">Running in sandbox…</p>
-  if (!outcome) return <p className="text-muted-foreground">Run to check the sample cases locally.</p>
-  if (outcome.status !== "ok") return <p className="text-warning">{outcome.message}</p>
+function FinishDialog({
+  open,
+  onOpenChange,
+  mockId,
+  type,
+  onDone,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  mockId: string
+  type: MockType
+  onDone: () => void
+}) {
+  const queryClient = useQueryClient()
+  const [verdict, setVerdict] = useState<"pass" | "fail">("pass")
+  const [score, setScore] = useState(70)
+  const [notes, setNotes] = useState("")
+  const [prefilled, setPrefilled] = useState(false)
+
+  // Auto-compute solved/total from real submits when the dialog opens.
+  const { data } = useQuery({
+    queryKey: ["mock-score", mockId],
+    queryFn: () => apiFetch<{ solved: number; total: number }>(`/api/mock/${mockId}`),
+    enabled: open,
+  })
+  useEffect(() => {
+    if (open && data && !prefilled) {
+      const computed = data.total > 0 ? Math.round((data.solved / data.total) * 100) : 0
+      setScore(computed)
+      setVerdict(computed >= 70 ? "pass" : "fail")
+      setPrefilled(true)
+    }
+  }, [open, data, prefilled])
+
+  const log = useMutation({
+    mutationFn: () =>
+      apiFetch(`/api/mock/${mockId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          outcome: { verdict, score, solved: data?.solved ?? null, total: data?.total ?? null },
+          notes: notes.trim() || null,
+        }),
+      }),
+    onSuccess: () => {
+      toast.success("Mock logged.")
+      void queryClient.invalidateQueries({ queryKey: ["mocks"] })
+      void queryClient.invalidateQueries({ queryKey: ["readiness"] })
+      onDone()
+    },
+    onError: () => toast.error("Couldn't log the mock."),
+  })
+
   return (
-    <div className="space-y-1.5 py-1">
-      {outcome.cases.map((testCase, index) => {
-        const pass = testCase.passed === true
-        const fail = Boolean(testCase.error) || testCase.passed === false
-        return (
-          <div key={index} className="flex items-center gap-2">
-            {pass ? (
-              <Check className="size-3 text-primary" aria-hidden />
-            ) : fail ? (
-              <CircleDot className="size-3 text-destructive" aria-hidden />
-            ) : (
-              <CircleDot className="size-3 text-muted-foreground" aria-hidden />
-            )}
-            <span className="truncate text-muted-foreground">
-              {testCase.error ?? `out ${testCase.output}${testCase.expected ? ` · exp ${testCase.expected}` : ""}`}
-            </span>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Finish mock</DialogTitle>
+          <DialogDescription>
+            {data
+              ? `${data.solved}/${data.total} solved this session. Confirm the outcome — it feeds your company readiness.`
+              : "Confirm the outcome — it feeds your company readiness."}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label className="text-xs">Verdict</Label>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                variant={verdict === "pass" ? "default" : "outline"}
+                onClick={() => setVerdict("pass")}
+                className={verdict === "pass" ? "" : "text-muted-foreground"}
+              >
+                <Trophy className="size-3.5" aria-hidden /> Pass
+              </Button>
+              <Button
+                type="button"
+                variant={verdict === "fail" ? "default" : "outline"}
+                onClick={() => setVerdict("fail")}
+                className={cn(
+                  verdict === "fail" && "bg-destructive text-white hover:bg-destructive/90",
+                  verdict !== "fail" && "text-muted-foreground",
+                )}
+              >
+                <CircleSlash className="size-3.5" aria-hidden /> Fail
+              </Button>
+            </div>
           </div>
-        )
-      })}
-    </div>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs">Score{type === "coding" ? " (auto from submits)" : ""}</Label>
+              <span className="font-mono text-sm tabular-nums">{score}/100</span>
+            </div>
+            <Slider min={0} max={100} step={5} value={[score]} onValueChange={([v]) => setScore(v)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs" htmlFor="mock-finish-notes">
+              Notes (optional)
+            </Label>
+            <Textarea
+              id="mock-finish-notes"
+              rows={3}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              placeholder="What to drill before the real loop…"
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={log.isPending}>
+            Keep going
+          </Button>
+          <Button onClick={() => log.mutate()} disabled={log.isPending}>
+            {log.isPending ? "Saving…" : "Finish & log"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
