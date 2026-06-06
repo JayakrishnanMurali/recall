@@ -224,11 +224,11 @@ export function CompanyDetailView({ slug }: { slug: string }) {
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Set a goal date on the{" "}
-                <Link href="/plan" className="text-primary underline-offset-4 hover:underline">
-                  Plan
+                Set a goal date in{" "}
+                <Link href="/settings" className="text-primary underline-offset-4 hover:underline">
+                  Settings
                 </Link>{" "}
-                page to estimate when you&apos;ll be ready.
+                to estimate when you&apos;ll be ready.
               </p>
             )}
           </CardContent>

@@ -8,6 +8,7 @@ import {
   Trophy,
   AlertTriangle,
   Timer,
+  Gauge,
 } from "lucide-react";
 import { PageContainer } from "@/components/page-container";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -77,6 +78,7 @@ export default function ReadinessPage() {
   const mocksTotal = data?.mocksTotal ?? 0;
   const perTrack = data?.perTrack ?? {};
   const trend = data?.trend ?? [];
+  const calibration = data?.calibration ?? null;
 
   const companies = (data?.perCompany ?? []).map((company) => ({
     slug: company.companySlug,
@@ -123,6 +125,43 @@ export default function ReadinessPage() {
           sub="loop simulations"
         />
       </div>
+
+      {/* Calibration — does your self-assessment match the judge? (PRD §07) */}
+      {calibration && calibration.sampleSize > 0 ? (
+        <div
+          className={cn(
+            "mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-3 py-2 text-xs",
+            calibration.overconfidenceRate >= 30
+              ? "border-warning/40 bg-warning/5 text-warning"
+              : "border-border bg-elevated/50 text-muted-foreground",
+          )}
+        >
+          <Gauge className="size-3.5 shrink-0" aria-hidden />
+          <span className="font-medium text-foreground">Calibration</span>
+          <span>
+            You predicted a pass but missed{" "}
+            <span className="font-mono tabular-nums">{calibration.overconfidenceRate}%</span> of the
+            time
+            {calibration.underconfidenceRate > 0 ? (
+              <>
+                {" "}
+                · under-rated yourself{" "}
+                <span className="font-mono tabular-nums">{calibration.underconfidenceRate}%</span>
+              </>
+            ) : null}
+            <span className="text-muted-foreground/70">
+              {" "}
+              · {calibration.sampleSize} prediction{calibration.sampleSize === 1 ? "" : "s"}
+            </span>
+          </span>
+          {calibration.overconfidenceRate >= 30 ? (
+            <span className="w-full text-[11px] text-warning/90">
+              Overconfidence is the blind spot that sinks solo prep — trust the judge over your gut
+              here.
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* (b) Company readiness — the centerpiece */}
       <section className="mt-8">

@@ -39,6 +39,7 @@ export function ClipboardGrader<TVerdict>({
   parseHint,
   pastePlaceholder,
   onVerdict,
+  predictionPrompt,
   manualActions,
   renderResult,
   children,
@@ -52,8 +53,12 @@ export function ClipboardGrader<TVerdict>({
   /** Friendly description of the expected shape, shown when parsing fails. */
   parseHint: string
   pastePlaceholder: string
-  /** Record the verdict — the caller POSTs and toasts. */
-  onVerdict: (verdict: TVerdict) => void | Promise<void>
+  /** Record the verdict — the caller POSTs and toasts. The second arg is the
+   *  candidate's pre-verdict self-prediction (calibration), or null if unasked. */
+  onVerdict: (verdict: TVerdict, predicted: boolean | null) => void | Promise<void>
+  /** When set, asks the candidate to predict pass/fail BEFORE grading — the raw
+   *  signal for the overconfidence metric (PRD §07 calibration). */
+  predictionPrompt?: string
   /** Optional manual override buttons (e.g. "mark sound / unsound"). */
   manualActions?: ReactNode
   /** Render the last recorded verdict. */
@@ -63,6 +68,7 @@ export function ClipboardGrader<TVerdict>({
 }) {
   const llm = useSettingsStore((state) => state.validationLlm)
   const [paste, setPaste] = useState("")
+  const [predicted, setPredicted] = useState<boolean | null>(null)
 
   function applyPaste() {
     const parsed = parseVerdict(paste)
@@ -70,12 +76,35 @@ export function ClipboardGrader<TVerdict>({
       toast.error(`Couldn't parse ${parseHint} from that.`)
       return
     }
-    void onVerdict(parsed)
+    void onVerdict(parsed, predicted)
   }
 
   return (
     <div className="space-y-2">
       {children}
+      {predictionPrompt ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-border px-3 py-2">
+          <span className="text-[11px] text-muted-foreground">{predictionPrompt}</span>
+          <div className="ml-auto flex gap-1">
+            <Button
+              size="sm"
+              variant={predicted === true ? "default" : "outline"}
+              className="h-7 px-2.5 text-xs"
+              onClick={() => setPredicted(true)}
+            >
+              Yes
+            </Button>
+            <Button
+              size="sm"
+              variant={predicted === false ? "default" : "outline"}
+              className="h-7 px-2.5 text-xs"
+              onClick={() => setPredicted(false)}
+            >
+              No
+            </Button>
+          </div>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <Button
           size="sm"

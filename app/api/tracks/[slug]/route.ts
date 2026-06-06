@@ -49,7 +49,7 @@ export async function GET(
     await Promise.all([
       supabase
         .from("lessons")
-        .select("competency_id, body_md, template_code, pitfalls_md")
+        .select("competency_id, body_md, template_code, pitfalls_md, resources")
         .in("competency_id", competencyIds.length ? competencyIds : ["__none__"]),
       supabase
         .from("knowledge_units")
@@ -126,6 +126,7 @@ export async function GET(
             templateCode: lesson.template_code,
             templateHtml: templateHtmlByCompetency.get(competency.id) ?? null,
             pitfallsMarkdown: lesson.pitfalls_md,
+            resources: Array.isArray(lesson.resources) ? lesson.resources : [],
           }
         : null,
       exercises: (exercisesByCompetency[competency.id] ?? []).map((ex) => ({

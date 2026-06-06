@@ -217,7 +217,11 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
     .lte("due_at", nowIso)
   const dueCount = dueKnowledge ?? 0
   if (dueCount > 0) {
-    const est = Math.min(30, Math.max(5, Math.round(dueCount * 1.2)))
+    // Honest sizing: a flip knowledge card takes ~30s to retrieve + grade. Cap at
+    // 60 min (not 30) so a real retention backlog SHOWS UP in the budget instead
+    // of being silently understated — reviews are non-negotiable, so the day must
+    // reflect their true cost rather than pretend it fits.
+    const est = Math.min(60, Math.max(5, Math.round(dueCount * 0.5)))
     items.push({
       id: randomUUID(),
       reason: "review",
@@ -277,23 +281,39 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
   // LADDER (Easy → Medium → Hard). Day-to-day the chosen competency naturally
   // rotates as evidence accrues, giving interleaving across sessions.
   function dsaGrowthPick(): Pick | null {
-    const candidates = masteryCompetencies
-      .filter((c) => competencyTrack(c) === "dsa" && !usedCompetencies.has(c.id))
-      .filter((c) => {
-        const phase = modulePhaseById.get(c.module_id ?? "") ?? "foundations"
-        return PHASE_RANK[phase] <= currentRank
-      })
-      .filter((c) =>
-        (freshExercisesByCompetency.get(c.id) ?? []).some(
-          (e) => e.kind === "dsa-problem" && !usedExercises.has(e.id),
-        ),
+    const hasFreshProblem = (c: CompetencyRow) =>
+      (freshExercisesByCompetency.get(c.id) ?? []).some(
+        (e) => e.kind === "dsa-problem" && !usedExercises.has(e.id),
       )
+    const dsaCandidates = (maxRank: number) =>
+      masteryCompetencies
+        .filter((c) => competencyTrack(c) === "dsa" && !usedCompetencies.has(c.id))
+        .filter((c) => {
+          const phase = modulePhaseById.get(c.module_id ?? "") ?? "foundations"
+          return PHASE_RANK[phase] <= maxRank
+        })
+        .filter(hasFreshProblem)
+
+    // Exhaustion override (reward being ahead): try the current plan phase first,
+    // but if every unlocked DSA competency is already cleared, climb the phase
+    // ceiling so a daily DSA problem is still GUARANTEED — pulling forward the
+    // next module rather than serving nothing. Mastery-correct because this only
+    // triggers once the current phase's problems are genuinely exhausted.
+    let candidates = dsaCandidates(currentRank)
+    for (let rank = currentRank + 1; candidates.length === 0 && rank <= PHASE_RANK.advanced; rank++) {
+      candidates = dsaCandidates(rank)
+    }
     candidates.sort((a, b) => {
       const aEv = evidenceByCompetency.get(a.id) ?? 0
       const bEv = evidenceByCompetency.get(b.id) ?? 0
       const aInProgress = aEv > 0 && aEv < a.min_evidence ? 0 : 1
       const bInProgress = bEv > 0 && bEv < b.min_evidence ? 0 : 1
       if (aInProgress !== bInProgress) return aInProgress - bInProgress
+      // Interleave (Rohrer & Taylor): among in-progress patterns, advance the one
+      // with the LEAST evidence so days rotate across patterns (round-robin to a
+      // foothold) instead of blocking on one pattern until it's fully drained —
+      // blocked practice trains less transfer than interleaved.
+      if (aInProgress === 0 && aEv !== bEv) return aEv - bEv
       const aPhase = PHASE_RANK[modulePhaseById.get(a.module_id ?? "") ?? "foundations"]
       const bPhase = PHASE_RANK[modulePhaseById.get(b.module_id ?? "") ?? "foundations"]
       if (aPhase !== bPhase) return aPhase - bPhase
@@ -415,8 +435,20 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
       )
       const exercise = fresh[0]
       if (!exercise) continue
-      const reason: SessionItemReason = hit.engaged ? "weak" : "practice"
+      // Weekend long-form (design / machine-coding) carries its own reason so the
+      // "LONG" badge actually renders; otherwise weakness drives weak vs practice.
+      const reason: SessionItemReason = longform
+        ? "longform"
+        : hit.engaged
+          ? "weak"
+          : "practice"
       const kind: SessionItemKind = exercise.kind === "drill" ? "drill" : "exercise"
+      const note =
+        reason === "longform"
+          ? `long-form · ${exercise.title}`
+          : reason === "weak"
+            ? `weak · ${trackNameBySlug.get(trackSlug) ?? trackSlug}: ${hit.c.name}`
+            : `practice · ${exercise.title}`
       return {
         competencyId: hit.c.id,
         exerciseId: exercise.id,
@@ -429,10 +461,7 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
           exerciseSlug: exercise.slug,
           trackSlug,
           estimateMinutes: exercise.est_minutes,
-          note:
-            reason === "weak"
-              ? `weak · ${trackNameBySlug.get(trackSlug) ?? trackSlug}: ${hit.c.name}`
-              : `practice · ${exercise.title}`,
+          note,
         },
       }
     }

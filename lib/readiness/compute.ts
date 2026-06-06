@@ -4,6 +4,7 @@
  * ./index.ts feeds these from Supabase rows.
  */
 import type {
+  Calibration,
   CompanyBand,
   CompanyReadiness,
   CompetencyMastery,
@@ -107,6 +108,27 @@ export function computeTrackReadiness(competencies: TrackCompetency[]): number {
     competencies.filter((c) => c.ready).length / competencies.length
   const coverageFactor = Math.sqrt(Math.max(readyFraction, 0.15)) // floor so an early track isn't fully zeroed
   return Math.round(weightedAvg * coverageFactor)
+}
+
+// ── Calibration (PRD §07 — metacognition) ─────────────────────────────────────
+/** One prediction→outcome pair: did you expect success, and did it happen? */
+export interface CalibrationEvent {
+  predicted: boolean
+  actual: boolean
+}
+
+/** Compares pre-verdict self-predictions to the judged outcomes. Null until
+ *  there's at least one prediction to score. */
+export function computeCalibration(events: CalibrationEvent[]): Calibration | null {
+  if (events.length === 0) return null
+  const predictedPass = events.filter((e) => e.predicted)
+  const predictedFail = events.filter((e) => !e.predicted)
+  const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0)
+  return {
+    overconfidenceRate: pct(predictedPass.filter((e) => !e.actual).length, predictedPass.length),
+    underconfidenceRate: pct(predictedFail.filter((e) => e.actual).length, predictedFail.length),
+    sampleSize: events.length,
+  }
 }
 
 // ── Tier 3: company readiness ─────────────────────────────────────────────────

@@ -58,18 +58,33 @@ export function ValidationPanel({
   const [claimedSpace, setClaimedSpace] = useState("")
   const [cxVerdict, setCxVerdict] = useState<{ ok: boolean; detail?: string } | null>(null)
 
-  async function recordApproach(sound: boolean, gap?: string) {
+  async function recordApproach(
+    sound: boolean,
+    gap?: string,
+    predictedSound: boolean | null = null,
+  ) {
     setApproachVerdict({ sound, gap })
     try {
       await apiFetch(`/api/validate/${slug}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "approach", text: approach, invariant, sound, gap }),
+        body: JSON.stringify({
+          kind: "approach",
+          text: approach,
+          invariant,
+          sound,
+          gap,
+          predictedSound,
+        }),
       })
       if (sound) toast.success("Approach logged as sound.")
       else {
         toast.error("Logged as a conceptual error.")
         onConceptualMiss()
+      }
+      // Calibration nudge: you expected sound, the judge disagreed.
+      if (predictedSound === true && !sound) {
+        toast.warning("You expected sound — note the overconfidence.")
       }
     } catch {
       toast.error("Couldn't save the verdict.")
@@ -130,7 +145,8 @@ export function ValidationPanel({
           }}
           parseHint="a { sound, gap } verdict"
           pastePlaceholder='Paste the LLM JSON: { "sound": true, "gap": "" }'
-          onVerdict={(verdict) => recordApproach(verdict.sound, verdict.gap)}
+          predictionPrompt="Before grading — do you think your approach is sound?"
+          onVerdict={(verdict, predicted) => recordApproach(verdict.sound, verdict.gap, predicted)}
           manualActions={
             <>
               <span className="text-[11px] text-muted-foreground">or mark manually:</span>

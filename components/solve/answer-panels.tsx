@@ -63,6 +63,7 @@ async function recordGrade(
   gradeKind: "design" | "explanation" | "story",
   result: GradeResult,
   answer: string,
+  predictedPass: boolean | null,
   onGraded?: (weak: boolean) => void,
 ) {
   const weak = ["no-hire", "lean-no", "lean-hire"].includes(result.verdict)
@@ -76,15 +77,23 @@ async function recordGrade(
         verdict: result.verdict,
         biggestGap: result.biggest_gap,
         answer,
+        predictedPass,
       }),
     })
     if (weak) toast.error(`Logged a ${result.verdict}. Gap added to your errors.`)
     else toast.success(`Graded ${result.verdict}.`)
+    // Surface a calibration nudge when the self-prediction missed the verdict.
+    if (predictedPass === true && weak) {
+      toast.warning("You expected a pass — note the overconfidence.")
+    }
     onGraded?.(weak)
   } catch {
     toast.error("Couldn't save the verdict.")
   }
 }
+
+/** Shared "will this clear the bar?" prompt for the calibration capture. */
+const PASS_PREDICTION = "Before grading — will this clear the senior bar (hire+)?"
 
 // ── Explain (from-memory) panel — JS/React/Browser internals ────────────────
 
@@ -125,9 +134,10 @@ export function ExplainPanel({
         parseVerdict={parseGrade}
         parseHint="a { scores, verdict, biggest_gap } grade"
         pastePlaceholder='Paste: { "scores": { "correctness": 4, ... }, "verdict": "hire", "biggest_gap": "" }'
-        onVerdict={(verdict) => {
+        predictionPrompt={PASS_PREDICTION}
+        onVerdict={(verdict, predicted) => {
           setResult(verdict)
-          return recordGrade(slug, "explanation", verdict, answer, onGraded)
+          return recordGrade(slug, "explanation", verdict, answer, predicted, onGraded)
         }}
         renderResult={<GradeReadout result={result} />}
       >
@@ -178,9 +188,10 @@ export function DesignPanel({
         parseVerdict={parseGrade}
         parseHint="a { scores, verdict, biggest_gap } grade"
         pastePlaceholder='Paste: { "scores": { "requirements": 4, ... }, "verdict": "hire", "biggest_gap": "" }'
-        onVerdict={(verdict) => {
+        predictionPrompt={PASS_PREDICTION}
+        onVerdict={(verdict, predicted) => {
           setResult(verdict)
-          return recordGrade(slug, "design", verdict, answer, onGraded)
+          return recordGrade(slug, "design", verdict, answer, predicted, onGraded)
         }}
         renderResult={<GradeReadout result={result} />}
       >
@@ -251,9 +262,10 @@ export function StarEditor({
         parseVerdict={parseGrade}
         parseHint="a { scores, verdict, biggest_gap } grade"
         pastePlaceholder='Paste: { "scores": { "structure": 4, ... }, "verdict": "hire", "biggest_gap": "" }'
-        onVerdict={(verdict) => {
+        predictionPrompt={PASS_PREDICTION}
+        onVerdict={(verdict, predicted) => {
           setResult(verdict)
-          return recordGrade(slug, "story", verdict, answer, onGraded)
+          return recordGrade(slug, "story", verdict, answer, predicted, onGraded)
         }}
         renderResult={<GradeReadout result={result} />}
       >

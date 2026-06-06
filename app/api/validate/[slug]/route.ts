@@ -12,6 +12,8 @@ type ApproachBody = {
   invariant: string
   sound: boolean
   gap?: string
+  /** Pre-verdict self-prediction (calibration): did they expect "sound"? */
+  predictedSound?: boolean | null
 }
 type ComplexityBody = {
   kind: "complexity"
@@ -30,6 +32,8 @@ type GradeBody = {
   biggestGap?: string
   /** The graded answer text — recorded on the attempt payload. */
   answer?: string
+  /** Pre-verdict self-prediction (calibration): did they expect a pass (hire+)? */
+  predictedPass?: boolean | null
 }
 
 type ValidateBody = ApproachBody | ComplexityBody | GradeBody
@@ -78,6 +82,7 @@ export async function POST(
       invariant: body.invariant ?? "",
       validated: body.sound,
       gap: body.sound ? null : body.gap ?? null,
+      predicted_sound: body.predictedSound ?? null,
     })
     if (!body.sound) {
       await supabase.from("errors").insert({
@@ -123,6 +128,7 @@ export async function POST(
         exercise_id: exerciseId,
         payload: body.answer ? { answer: body.answer } : {},
         verdict: "Graded",
+        predicted_pass: body.predictedPass ?? null,
       })
       .select("id")
       .single()

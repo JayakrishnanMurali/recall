@@ -40,8 +40,8 @@ export default function ReviewPage() {
             <span className="font-mono text-sm text-muted-foreground">{items.length} due</span>
           ) : null}
           <Button asChild size="sm" variant="outline">
-            <Link href="/flashcards">
-              <Layers className="size-3.5" aria-hidden /> Manage cards
+            <Link href="/tracks">
+              <Layers className="size-3.5" aria-hidden /> Browse tracks
             </Link>
           </Button>
         </div>

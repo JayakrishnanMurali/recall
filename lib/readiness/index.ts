@@ -8,9 +8,11 @@ import type {
   ReadinessSnapshot,
 } from "@/lib/types"
 import {
+  computeCalibration,
   computeCompanyReadiness,
   computeCompetencyMastery,
   computeTrackReadiness,
+  type CalibrationEvent,
   type CompanyInput,
   type EvidenceAttempt,
   type TrackCompetency,
@@ -62,15 +64,17 @@ export async function computeReadiness(
     { data: units },
     { data: cards },
     { data: companies },
+    { data: approaches },
   ] = await Promise.all([
     supabase.from("tracks").select("id, slug, kind"),
     supabase.from("competencies").select("id, slug, track_id, min_evidence, weight"),
     supabase.from("exercises").select("id, competency_id, kind, difficulty, slug"),
-    supabase.from("attempts").select("id, exercise_id, verdict, unaided, hint_level"),
+    supabase.from("attempts").select("id, exercise_id, verdict, unaided, hint_level, predicted_pass"),
     supabase.from("design_grades").select("attempt_id, verdict"),
     supabase.from("knowledge_units").select("id, competency_id"),
     supabase.from("cards").select("unit_id, last_grade, fsrs_state"),
     supabase.from("companies").select("slug, weights, hard_gates, is_target"),
+    supabase.from("approaches").select("validated, predicted_sound"),
   ])
 
   const trackSlugById = new Map((tracks ?? []).map((t) => [t.id as string, t.slug as string]))
@@ -192,12 +196,30 @@ export async function computeReadiness(
   const unaidedPercent =
     totalAccepted === 0 ? 100 : Math.round((totalUnaided / totalAccepted) * 100)
 
+  // Calibration: compare each pre-verdict self-prediction to the judged outcome.
+  // Approaches predict "sound" vs the judge's `validated`; graded attempts predict
+  // "pass (hire+)" vs the design_grade verdict.
+  const PASS_VERDICTS = new Set(["hire", "strong-hire"])
+  const calibrationEvents: CalibrationEvent[] = [
+    ...(approaches ?? [])
+      .filter((a) => a.predicted_sound != null && a.validated != null)
+      .map((a) => ({ predicted: a.predicted_sound as boolean, actual: a.validated as boolean })),
+    ...(attempts ?? [])
+      .filter((a) => a.predicted_pass != null)
+      .map((a) => ({
+        predicted: a.predicted_pass as boolean,
+        actual: PASS_VERDICTS.has(designByAttempt.get(a.id as string) ?? ""),
+      })),
+  ]
+  const calibration = computeCalibration(calibrationEvents)
+
   return {
     overall,
     perTrack,
     perCompany,
     competencies: competencyMasteries,
     unaidedPercent,
+    calibration,
   }
 }
 

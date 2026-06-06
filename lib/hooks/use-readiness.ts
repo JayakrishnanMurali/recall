@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query"
 import { apiFetch } from "@/lib/api"
-import type { CompanyReadiness, CompetencyMastery } from "@/lib/types"
+import type { Calibration, CompanyReadiness, CompetencyMastery } from "@/lib/types"
 
 export interface ReadinessResponse {
   overall: number
@@ -10,6 +10,7 @@ export interface ReadinessResponse {
   perCompany: CompanyReadiness[]
   competencies: CompetencyMastery[]
   unaidedPercent: number
+  calibration: Calibration | null
   goalDate: string | null
   daysToGoal: number | null
   mocksPassed: number

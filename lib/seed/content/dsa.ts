@@ -8,6 +8,7 @@
 import type { PlanPhase } from "@/lib/types"
 import { seedPatterns } from "../patterns"
 import { seedProblems } from "../sheets"
+import { dsaResources } from "./dsa-resources"
 import type { SeedCompetency, SeedExercise, SeedModule, SeedTrack } from "../shape"
 
 /** pattern slug → { module slug, phase }. Groups the 27 patterns into the
@@ -109,6 +110,7 @@ const competencies: SeedCompetency[] = seedPatterns.map((pattern) => {
       bodyMarkdown: pattern.lessonMarkdown,
       templateCode: pattern.templateCode,
       pitfallsMarkdown: pattern.pitfalls.map((p) => `- ${p}`).join("\n"),
+      resources: dsaResources[pattern.slug] ?? [],
     },
     units: [
       {

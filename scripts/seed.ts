@@ -91,6 +91,7 @@ async function main() {
         body_md: c.lesson!.bodyMarkdown,
         template_code: c.lesson!.templateCode ?? "",
         pitfalls_md: c.lesson!.pitfallsMarkdown ?? "",
+        resources: c.lesson!.resources ?? [],
       })),
   )
   must("lessons", (await supabase.from("lessons").upsert(lessonRows, { onConflict: "competency_id" })).error)

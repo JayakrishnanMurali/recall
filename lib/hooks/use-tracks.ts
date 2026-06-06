@@ -38,12 +38,20 @@ export interface TrackStory {
   updatedAt: string | null
 }
 
+export interface LessonResource {
+  kind: "video" | "visualization" | "article" | "docs" | "editorial"
+  label: string
+  url: string
+}
+
 export interface TrackLesson {
   bodyMarkdown: string
   templateCode: string
   /** Server-rendered Shiki HTML (emerald theme) for templateCode, or null. */
   templateHtml: string | null
   pitfallsMarkdown: string
+  /** Curated "Go deeper" links (videos, visualizations, articles). */
+  resources: LessonResource[]
 }
 
 /** A competency inside a module, with its lesson/units/exercises/stories. */

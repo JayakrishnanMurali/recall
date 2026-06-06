@@ -217,6 +217,16 @@ export interface CompanyReadiness {
   blocker: string | null
 }
 
+/** How well self-predictions match judged outcomes (PRD §07 — metacognition). */
+export interface Calibration {
+  /** Of the times you predicted success, the share that actually failed. */
+  overconfidenceRate: number
+  /** Of the times you predicted failure, the share that actually passed. */
+  underconfidenceRate: number
+  /** Predictions with a known outcome. */
+  sampleSize: number
+}
+
 /** Top-level readiness rollup (PRD §07/§10). */
 export interface ReadinessSnapshot {
   overall: number
@@ -225,6 +235,8 @@ export interface ReadinessSnapshot {
   perCompany: CompanyReadiness[]
   competencies: CompetencyMastery[]
   unaidedPercent: number
+  /** Overconfidence/underconfidence vs judged outcomes, or null pre-evidence. */
+  calibration: Calibration | null
 }
 
 // ── Daily session (PRD §08/§11) ───────────────────────────────────────────────

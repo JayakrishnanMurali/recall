@@ -1,8 +1,17 @@
 "use client"
 
-import { AlertTriangle, BookOpen, Code2 } from "lucide-react"
+import {
+  AlertTriangle,
+  BookOpen,
+  Code2,
+  ExternalLink,
+  FileText,
+  GraduationCap,
+  PlayCircle,
+  Network,
+} from "lucide-react"
 import { Markdown } from "@/components/tracks/markdown"
-import type { TrackLesson } from "@/lib/hooks/use-tracks"
+import type { LessonResource, TrackLesson } from "@/lib/hooks/use-tracks"
 
 /**
  * Renders a competency lesson (PRD v3 §05/§09) — the primary "build the schema"
@@ -12,12 +21,24 @@ import type { TrackLesson } from "@/lib/hooks/use-tracks"
  * pitfalls. Template code is highlighted with Shiki (the shared emerald theme)
  * server-side and rendered here as themed HTML, matching the app's code style.
  */
+const resourceMeta: Record<
+  LessonResource["kind"],
+  { icon: React.ReactNode; tone: string }
+> = {
+  video: { icon: <PlayCircle className="size-3.5" aria-hidden />, tone: "text-destructive" },
+  visualization: { icon: <Network className="size-3.5" aria-hidden />, tone: "text-info" },
+  article: { icon: <FileText className="size-3.5" aria-hidden />, tone: "text-primary" },
+  docs: { icon: <BookOpen className="size-3.5" aria-hidden />, tone: "text-primary" },
+  editorial: { icon: <GraduationCap className="size-3.5" aria-hidden />, tone: "text-warning" },
+}
+
 export function LessonView({ lesson }: { lesson: TrackLesson }) {
   const hasBody = lesson.bodyMarkdown.trim().length > 0
   const hasTemplate = lesson.templateCode.trim().length > 0
   const hasPitfalls = lesson.pitfallsMarkdown.trim().length > 0
+  const resources = lesson.resources ?? []
 
-  if (!hasBody && !hasTemplate && !hasPitfalls) {
+  if (!hasBody && !hasTemplate && !hasPitfalls && resources.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
         Lesson content for this competency is coming soon.
@@ -60,6 +81,39 @@ export function LessonView({ lesson }: { lesson: TrackLesson }) {
             text="Pitfalls"
           />
           <Markdown source={lesson.pitfallsMarkdown} />
+        </section>
+      ) : null}
+
+      {resources.length > 0 ? (
+        <section>
+          <SectionLabel
+            icon={<GraduationCap className="size-3.5 text-primary" aria-hidden />}
+            text="Go deeper"
+          />
+          <div className="space-y-1">
+            {resources.map((resource) => {
+              const meta = resourceMeta[resource.kind]
+              return (
+                <a
+                  key={resource.url}
+                  href={resource.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 transition-colors hover:border-border-strong"
+                >
+                  <span className={meta.tone}>{meta.icon}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm">{resource.label}</span>
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    {resource.kind}
+                  </span>
+                  <ExternalLink
+                    className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"
+                    aria-hidden
+                  />
+                </a>
+              )
+            })}
+          </div>
         </section>
       ) : null}
     </div>

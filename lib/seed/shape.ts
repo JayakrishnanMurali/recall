@@ -19,6 +19,14 @@ export interface SeedUnit {
   back: string
 }
 
+/** A curated external resource surfaced under a lesson's "Go deeper" section.
+ *  Hand-curated, link-only (no AI). `kind` drives the icon/label grouping. */
+export interface SeedResource {
+  kind: "video" | "visualization" | "article" | "docs" | "editorial"
+  label: string
+  url: string
+}
+
 export interface SeedExercise {
   kind: ExerciseKind
   slug: string
@@ -51,6 +59,8 @@ export interface SeedCompetency {
     bodyMarkdown: string
     templateCode?: string
     pitfallsMarkdown?: string
+    /** Curated "Go deeper" links (videos, visualizations, articles). */
+    resources?: SeedResource[]
   }
   units?: SeedUnit[]
   exercises?: SeedExercise[]
