@@ -172,8 +172,8 @@ function FinishDialog({
           <DialogTitle>Finish mock</DialogTitle>
           <DialogDescription>
             {data
-              ? `${data.solved}/${data.total} solved this session. Confirm the outcome — it feeds your company readiness.`
-              : "Confirm the outcome — it feeds your company readiness."}
+              ? `${data.solved}/${data.total} solved this session. Confirm the outcome. It feeds your company readiness.`
+              : "Confirm the outcome. It feeds your company readiness."}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">

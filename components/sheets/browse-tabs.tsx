@@ -34,7 +34,7 @@ function OpenAnyProblem() {
       <Input
         value={value}
         onChange={(event) => setValue(event.target.value)}
-        placeholder="Open any LeetCode problem — paste a slug or URL (e.g. accounts-merge)"
+        placeholder="Open any LeetCode problem, paste a slug or URL (e.g. accounts-merge)"
         className="h-9 max-w-md text-sm"
       />
       <Button type="submit" size="sm" variant="outline" disabled={!slug}>

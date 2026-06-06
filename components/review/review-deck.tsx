@@ -220,7 +220,7 @@ function DefaultDone({ reviewedCount }: { reviewedCount: number }) {
   return (
     <div className="rounded-2xl border border-border bg-card py-12 text-center text-sm text-muted-foreground ring-1 ring-foreground/10">
       {reviewedCount > 0
-        ? `Caught up — ${reviewedCount} card${reviewedCount === 1 ? "" : "s"} reviewed.`
+        ? `Caught up. ${reviewedCount} card${reviewedCount === 1 ? "" : "s"} reviewed.`
         : "Nothing due right now."}
     </div>
   )

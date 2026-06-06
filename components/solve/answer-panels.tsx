@@ -78,7 +78,7 @@ async function recordGrade(
         answer,
       }),
     })
-    if (weak) toast.error(`Logged a ${result.verdict} — gap added to your errors.`)
+    if (weak) toast.error(`Logged a ${result.verdict}. Gap added to your errors.`)
     else toast.success(`Graded ${result.verdict}.`)
     onGraded?.(weak)
   } catch {
@@ -110,7 +110,7 @@ export function ExplainPanel({
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
-        Explain it from memory — blank-first, no peeking. Then have your LLM grade the
+        Explain it from memory, blank-first, no peeking. Then have your LLM grade the
         recalled explanation for correctness and depth.
       </p>
       <Textarea
@@ -169,7 +169,7 @@ export function DesignPanel({
       <Textarea
         value={answer}
         onChange={(event) => setAnswer(event.target.value)}
-        placeholder="Requirements → API/data model → components → data flow → tradeoffs → scaling…"
+        placeholder="Requirements, API and data model, components, data flow, tradeoffs, scaling…"
         className="h-64 resize-none text-sm"
       />
       <ClipboardGrader<GradeResult>
@@ -219,7 +219,7 @@ export function StarEditor({
   const fields: { label: string; value: string; set: (v: string) => void; hint: string }[] = [
     { label: "Situation", value: situation, set: setSituation, hint: "the context, briefly" },
     { label: "Task", value: task, set: setTask, hint: "your responsibility / the problem" },
-    { label: "Action", value: action, set: setAction, hint: "what YOU did — be specific" },
+    { label: "Action", value: action, set: setAction, hint: "what YOU did, be specific" },
     { label: "Result", value: resultText, set: setResultText, hint: "the impact, quantified" },
   ]
 
@@ -229,7 +229,7 @@ export function StarEditor({
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
         Tell it as STAR. Then have your LLM score structure, scope, impact, ownership and
-        conflict against a senior bar — trains the story without flattering it.
+        conflict against a senior bar. It trains the story without flattering it.
       </p>
       {fields.map((field) => (
         <div key={field.label} className="space-y-1">
@@ -287,7 +287,7 @@ export function DrillPanel({
   return (
     <div className="flex h-full flex-col">
       <p className="border-b border-border px-4 py-2 text-[11px] text-muted-foreground">
-        Reproduce the canonical template from memory — blind. {templateHint}
+        Reproduce the canonical template from memory, blind. {templateHint}
       </p>
       <div className="min-h-0 flex-1">
         <CodeEditor

@@ -28,7 +28,7 @@ export function ComingSoon({
           <p className="text-base font-medium">Coming soon</p>
           <p className="max-w-sm text-sm text-muted-foreground">
             This track isn&apos;t built yet. The FAANG loop is more than DSA, so it has a
-            place here — scope is still being decided.
+            place here. Scope is still being decided.
           </p>
         </div>
         {plannedPoints.length > 0 ? (

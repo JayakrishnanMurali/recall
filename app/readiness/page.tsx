@@ -94,26 +94,26 @@ export default function ReadinessPage() {
   return (
     <PageContainer
       title="Readiness"
-      description="The honest readout: how close you are to passing each target's loop — not how many problems you've solved."
+      description="The honest readout: how close you are to passing each target's loop, not how many problems you've solved."
     >
       {/* (a) Stat strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
           icon={TrendingUp}
           label="Overall"
-          value={isLoading ? "—" : String(overall)}
+          value={isLoading ? "–" : String(overall)}
           sub="readiness / 100"
         />
         <StatTile
           icon={CalendarClock}
           label="Days to goal"
-          value={daysToGoal === null ? "—" : String(daysToGoal)}
+          value={daysToGoal === null ? "–" : String(daysToGoal)}
           sub={daysToGoal === null ? "set a goal date" : "until target date"}
         />
         <StatTile
           icon={Hand}
           label="Unaided"
-          value={isLoading ? "—" : `${unaidedPercent}%`}
+          value={isLoading ? "–" : `${unaidedPercent}%`}
           sub="solved without hints"
         />
         <StatTile

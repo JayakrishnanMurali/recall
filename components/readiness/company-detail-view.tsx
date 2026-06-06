@@ -218,7 +218,7 @@ export function CompanyDetailView({ slug }: { slug: string }) {
                 {!reach.reachable ? (
                   <p className="text-xs text-muted-foreground">
                     At the nominal rate you need ~{reach.weeksNeeded - Math.floor(reach.weeksLeft ?? 0)}{" "}
-                    more weeks — add time to the goal or focus the runway.
+                    more weeks. Add time to the goal or focus the runway.
                   </p>
                 ) : null}
               </div>

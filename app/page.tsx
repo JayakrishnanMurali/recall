@@ -170,7 +170,7 @@ export default function TodayPage() {
   return (
     <PageContainer
       title="Today"
-      description="Exactly what to study tonight — sized to your minutes, ordered by what moves a target company's readiness."
+      description="Exactly what to study tonight, sized to your minutes and ordered by what moves a target company's readiness."
       actions={
         <div className="flex items-center gap-3">
           <span className="font-mono text-sm text-muted-foreground">
@@ -215,9 +215,13 @@ export default function TodayPage() {
           </div>
         )}
         {whyParts.length > 0 ? (
-          <div className="border-t border-border bg-elevated/50 px-4 py-2.5 font-mono text-[11px] text-muted-foreground">
+          <div className="flex items-center border-t border-border bg-elevated/50 px-4 py-2.5 font-mono text-[11px] text-muted-foreground">
             why tonight? · {whyParts.join(" · ")}
-            {data?.status === "complete" ? " · ✓ complete" : ""}
+            {data?.status === "complete" ? (
+              <span className="ml-1 inline-flex items-center gap-1">
+                · <Check className="size-3" aria-hidden /> complete
+              </span>
+            ) : null}
           </div>
         ) : null}
       </Card>

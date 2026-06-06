@@ -157,7 +157,7 @@ export default function MocksPage() {
   return (
     <PageContainer
       title="Mocks"
-      description="Loop simulations under interview conditions — full-screen, timed, scored."
+      description="Loop simulations under interview conditions. Full-screen, timed, and scored."
       actions={
         logged.length > 0 ? (
           <div className="flex items-center gap-2 font-mono text-xs text-muted-foreground">

@@ -26,7 +26,7 @@ interface StarFields {
 const FIELD_META: { key: keyof StarFields; label: string; hint: string }[] = [
   { key: "situation", label: "Situation", hint: "1–2 sentences of context." },
   { key: "task", label: "Task", hint: "Your specific responsibility." },
-  { key: "action", label: "Action", hint: "What *you* did — 'I', not 'we'." },
+  { key: "action", label: "Action", hint: "What *you* did, 'I', not 'we'." },
   { key: "result", label: "Result", hint: "Quantified impact + what you learned." },
 ]
 
@@ -60,11 +60,11 @@ export function StarEditor({
 
   const copyAsStar = async () => {
     const text = FIELD_META.map(
-      ({ key, label }) => `${label}:\n${fields[key].trim() || "—"}`,
+      ({ key, label }) => `${label}:\n${fields[key].trim() || "(empty)"}`,
     ).join("\n\n")
     try {
       await navigator.clipboard.writeText(`${story.title}\n\n${text}`)
-      toast.success("STAR copied — paste into your story grader.")
+      toast.success("STAR copied. Paste into your story grader.")
     } catch {
       toast.error("Couldn't copy to clipboard.")
     }
@@ -76,7 +76,7 @@ export function StarEditor({
         <DialogHeader>
           <DialogTitle>{story.title}</DialogTitle>
           <DialogDescription>
-            {competencyName} — draft this story as Situation, Task, Action, Result.
+            {competencyName} · draft this story as Situation, Task, Action, Result.
           </DialogDescription>
         </DialogHeader>
 

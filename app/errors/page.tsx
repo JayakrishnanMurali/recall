@@ -19,7 +19,7 @@ export default function ErrorsPage() {
   return (
     <PageContainer
       title="Errors"
-      description="Every miss across every track — code and conceptual — so recurring mistakes surface instead of hiding."
+      description="Every miss across every track, code and conceptual, so recurring mistakes surface instead of hiding."
     >
       <ErrorsBoard errors={data?.errors ?? []} />
     </PageContainer>

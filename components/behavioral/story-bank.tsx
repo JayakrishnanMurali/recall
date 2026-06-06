@@ -134,7 +134,7 @@ function StoryCard({ story, onEdit }: { story: BankStory; onEdit: () => void }) 
           <span className="line-clamp-2">{story.situation || story.action}</span>
         ) : (
           <span className="italic">
-            Not drafted yet — fill in the STAR fields to make it interview-ready.
+            Not drafted yet. Fill in the STAR fields to make it interview-ready.
           </span>
         )}
       </p>

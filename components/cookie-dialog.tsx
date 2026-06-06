@@ -64,8 +64,8 @@ export function CookieDialog() {
         <DialogHeader>
           <DialogTitle>Reconnect LeetCode</DialogTitle>
           <DialogDescription>
-            Your session expired. Paste a fresh cookie from leetcode.com (DevTools →
-            Application → Cookies). Stored encrypted, server-side only.
+            Your session expired. Paste a fresh cookie from leetcode.com (open
+            DevTools, then Application, then Cookies). Stored encrypted, server-side only.
           </DialogDescription>
         </DialogHeader>
 

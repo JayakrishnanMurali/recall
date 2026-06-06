@@ -258,7 +258,7 @@ export function ExerciseWorkbench({
       <div>
         <p className="text-base font-medium">State your approach first</p>
         <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-          Articulate the plan before you write code — the habit that separates a pass from a
+          Articulate the plan before you write code. This is the habit that separates a pass from a
           fumble. A sentence or two is enough.
         </p>
       </div>
@@ -341,7 +341,7 @@ export function ExerciseWorkbench({
             </TabsContent>
             <TabsContent value="solution" className="mt-0">
               <p className="mb-1 text-xs text-muted-foreground">
-                Earn help by struggling first. Each rung unlocks with time and effort — using any
+                Earn help by struggling first. Each rung unlocks with time and effort. Using any
                 of them means this solve no longer counts as unaided.
               </p>
               <StruggleGates
@@ -767,7 +767,7 @@ function NoteField({ label, value, mono }: { label: string; value: string | null
     <div className="flex-1">
       <p className="font-mono text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className={cn("mt-0.5 text-sm text-foreground/90", mono && "font-mono")}>
-        {value || <span className="text-muted-foreground">—</span>}
+        {value || <span className="text-muted-foreground">Not set</span>}
       </p>
     </div>
   )

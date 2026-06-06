@@ -329,7 +329,7 @@ export function DsaWorkbench({
         setVerdict(result)
         if (result.accepted) {
           onAccepted()
-          toast.success("Accepted ✓")
+          toast.success("Accepted")
         } else {
           toast.error(result.statusMsg || "Not accepted")
         }

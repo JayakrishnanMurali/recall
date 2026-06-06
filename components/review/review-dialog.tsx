@@ -76,8 +76,8 @@ export function ReviewDialog({
           </DialogTitle>
           <DialogDescription>
             {scoped
-              ? `${unitCount ?? 0} card${unitCount === 1 ? "" : "s"} on this competency — retrieve from memory, then grade.`
-              : "Every card due across your tracks, interleaved — retrieve from memory, then grade."}
+              ? `${unitCount ?? 0} card${unitCount === 1 ? "" : "s"} on this competency. Retrieve from memory, then grade.`
+              : "Every card due across your tracks, interleaved. Retrieve from memory, then grade."}
           </DialogDescription>
         </DialogHeader>
         {isLoading ? (

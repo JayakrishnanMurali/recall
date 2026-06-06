@@ -124,7 +124,7 @@ export function PlanPacing({ solved, total }: { solved: number; total: number })
         <div className="mt-4 grid grid-cols-3 gap-3 text-center">
           <Stat
             label="need / day"
-            value={done ? "—" : requiredPace.toFixed(1)}
+            value={done ? "–" : requiredPace.toFixed(1)}
             sub={`${daysRemaining}d left`}
           />
           <Stat
@@ -138,12 +138,12 @@ export function PlanPacing({ solved, total }: { solved: number; total: number })
               done
                 ? "done"
                 : projectedFinishDays === Infinity
-                  ? "—"
+                  ? "–"
                   : `day ${projectedFinishDays}`
             }
             sub={
               done
-                ? "🎉"
+                ? "complete"
                 : projectedFinishDays === Infinity
                   ? "start solving"
                   : projectedFinishDays <= planTargetDays

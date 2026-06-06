@@ -33,7 +33,7 @@ export default function ReviewPage() {
   return (
     <PageContainer
       title="Review"
-      description="Active recall. The card opens blank; retrieve from memory before revealing."
+      description="Active recall. The card opens blank, so retrieve from memory before revealing."
       actions={
         <div className="flex items-center gap-3">
           {items.length > 0 ? (

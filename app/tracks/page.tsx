@@ -48,7 +48,7 @@ export default function TracksPage() {
   return (
     <PageContainer
       title="Tracks"
-      description="The eleven competencies of a senior loop. Each track proves a distinct interview signal — open one to see its modules, lessons, and evidence."
+      description="The eleven competencies of a senior loop. Each track proves a distinct interview signal, so open one to see its modules, lessons, and evidence."
     >
       <div className="space-y-6">
         {/* Summary strip */}
@@ -62,7 +62,7 @@ export default function TracksPage() {
           <Stat label="Avg readiness" value={`${avgReadiness}`} />
           <Stat
             label="Weakest track"
-            value={weakest ? weakest.track.name : "—"}
+            value={weakest ? weakest.track.name : "–"}
             sub={weakest ? `readiness ${weakest.score}/100` : undefined}
             muted
           />

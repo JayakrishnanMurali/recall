@@ -26,7 +26,7 @@ export function Topbar() {
         <span className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 font-mono text-xs">
           <Gauge className="size-3.5 text-primary" aria-hidden />
           <span className="text-muted-foreground">readiness</span>
-          <span className="font-medium text-foreground">{overall ?? "—"}</span>
+          <span className="font-medium text-foreground">{overall ?? "–"}</span>
         </span>
         <span className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 font-mono text-xs">
           <Flame className="size-3.5 text-primary" aria-hidden />

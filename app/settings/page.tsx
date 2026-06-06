@@ -372,7 +372,7 @@ export default function SettingsPage() {
           <TabsContent value="capacity">
             <Panel
               title="Capacity"
-              description="Minutes you can study per day. Tonight's session is sized to this — changes apply right away unless you've already started today's session."
+              description="Minutes you can study per day. Tonight's session is sized to this, and changes apply right away unless you've already started today's session."
             >
               <Field label="Weekday minutes" hint="Mon–Fri available minutes.">
                 <Slider
@@ -389,7 +389,7 @@ export default function SettingsPage() {
                   {settings.capacityMinutes.weekday}m
                 </span>
               </Field>
-              <Field label="Weekend minutes" hint="Sat–Sun — long-form mocks and builds fit here.">
+              <Field label="Weekend minutes" hint="Sat–Sun. Long-form mocks and builds fit here.">
                 <Slider
                   min={30}
                   max={360}
@@ -410,7 +410,7 @@ export default function SettingsPage() {
           <TabsContent value="tracks">
             <Panel
               title="Tracks"
-              description="Toggle a track off to drop it from tonight's session; the slider sets how hard effort leans toward it. Sessions update immediately — regenerate the plan to reflect changes in its phases."
+              description="Toggle a track off to drop it from tonight's session. The slider sets how hard effort leans toward it. Sessions update immediately, so regenerate the plan to reflect changes in its phases."
             >
               {TRACKS.map((track) => {
                 const config = trackConfig(track.slug)
@@ -539,7 +539,7 @@ export default function SettingsPage() {
 
           <TabsContent value="validation">
             <Panel title="Validation" description="Where the clipboard prompts tell you to paste.">
-              <Field label="Validation LLM" hint="Recall never calls an LLM directly — you paste into this one.">
+              <Field label="Validation LLM" hint="Recall never calls an LLM directly. You paste into this one.">
                 <Select
                   value={settings.validationLlm}
                   onValueChange={(v) => store.update({ validationLlm: v as ValidationLlm })}
@@ -579,7 +579,7 @@ export default function SettingsPage() {
           </TabsContent>
 
           <TabsContent value="data">
-            <Panel title="Data" description="Your progress lives in Supabase — keep your own copy.">
+            <Panel title="Data" description="Your progress lives in Supabase. Keep your own copy.">
               <Field
                 label="Export progress"
                 hint="Download attempts, cards, errors, sessions, and mocks as JSON."
@@ -647,8 +647,8 @@ export default function SettingsPage() {
           <DialogHeader>
             <DialogTitle>Reset everything?</DialogTitle>
             <DialogDescription>
-              A complete clean slate: every attempt, mock, error, and session; your review
-              schedule; your 6-month plan; and your settings (goal, targets, capacity). The
+              A complete clean slate. This clears every attempt, mock, error, and session, your
+              review schedule, your 6-month plan, and your settings (goal, targets, capacity). The
               competency catalog and your LeetCode connection stay. This can&apos;t be undone.
             </DialogDescription>
           </DialogHeader>

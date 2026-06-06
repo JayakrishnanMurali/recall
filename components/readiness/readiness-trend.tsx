@@ -42,7 +42,7 @@ export function ReadinessTrend({ trend }: { trend: TrendPoint[] }) {
       <CardContent>
         {points.length < 2 ? (
           <div className="flex h-64 items-center justify-center text-center text-sm text-muted-foreground">
-            Not enough history yet — the trend fills in as daily snapshots accrue.
+            Not enough history yet. The trend fills in as daily snapshots accrue.
           </div>
         ) : (
           <ChartContainer config={chartConfig} className="h-64 w-full">

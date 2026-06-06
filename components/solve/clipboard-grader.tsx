@@ -84,7 +84,7 @@ export function ClipboardGrader<TVerdict>({
         >
           <ClipboardCopy className="size-3.5" aria-hidden /> {copyLabel}
         </Button>
-        <span className="text-[11px] text-muted-foreground">then paste the verdict ↓</span>
+        <span className="text-[11px] text-muted-foreground">then paste the verdict below</span>
       </div>
       <Textarea
         value={paste}
