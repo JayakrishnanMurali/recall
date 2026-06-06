@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
-import { ensureProblem } from "@/lib/leetcode/ensure-problem"
 import { reviewCard } from "@/lib/fsrs/scheduler"
+import { ensureRecallCardForExercise } from "@/lib/exercise/recall-card"
 
 /**
- * POST /api/retry/[slug] — schedule a problem to resurface soon after you gave up
- * (revealed the solution without an accepted submit). Applies an FSRS "Again" so
- * a "learned, not solved" problem doesn't fall out of the review loop. Best-effort.
+ * POST /api/retry/[slug] — schedule a competency to resurface soon after you gave
+ * up on an exercise (revealed the solution without an accepted submit). Applies an
+ * FSRS "Again" to the competency's recall card so "learned, not solved" doesn't
+ * fall out of the loop. `[slug]` is the exercise slug. Best-effort.
  */
 export async function POST(
   request: Request,
@@ -21,32 +22,29 @@ export async function POST(
     // no body is fine
   }
 
-  let problem
-  try {
-    problem = await ensureProblem(slug)
-  } catch {
-    return NextResponse.json({ error: "LOOKUP_FAILED" }, { status: 502 })
-  }
-  if (!problem) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 })
-
   const supabase = createSupabaseServiceClient()
+  const { data: exercise } = await supabase
+    .from("exercises")
+    .select("competency_id")
+    .or(`slug.eq.${slug},ref_lc_slug.eq.${slug}`)
+    .maybeSingle()
+  if (!exercise) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 })
+
+  const unitId = await ensureRecallCardForExercise(
+    supabase,
+    exercise.competency_id as string,
+  )
+  if (!unitId) return NextResponse.json({ error: "NO_UNIT" }, { status: 404 })
+
   const { data: existingCard } = await supabase
     .from("cards")
     .select("fsrs_state")
-    .eq("ref_type", "problem")
-    .eq("ref_id", problem.id)
+    .eq("unit_id", unitId)
     .maybeSingle()
-
   const review = reviewCard(existingCard?.fsrs_state ?? null, "Again", targetRetention)
   await supabase.from("cards").upsert(
-    {
-      ref_type: "problem",
-      ref_id: problem.id,
-      fsrs_state: review.card,
-      last_grade: "Again",
-      due_at: review.dueAt,
-    },
-    { onConflict: "ref_type,ref_id" },
+    { unit_id: unitId, fsrs_state: review.card, last_grade: "Again", due_at: review.dueAt },
+    { onConflict: "unit_id" },
   )
 
   return NextResponse.json({ dueAt: review.dueAt, intervalDays: review.intervalDays })

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server"
 import { getLeetCodeClient, SessionExpiredError } from "@/lib/leetcode/client"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
 
 /**
- * GET /api/lc/problem/[slug] — live LeetCode metadata via questionData, cached
- * back into the `problems` row (PRD §09). Returns 401 SESSION_EXPIRED when the
- * cookie is no longer valid so the client can pop the re-auth dialog.
+ * GET /api/lc/problem/[slug] — live LeetCode metadata via questionData for the
+ * DSA workbench (description, examples, starter, expected outputs). v3 doesn't
+ * cache it (the `problems` table is gone; the exercise catalog is authored), so
+ * this is a pure live read. Returns 401 SESSION_EXPIRED for the re-auth dialog.
  */
 export async function GET(
   _request: Request,
@@ -43,17 +43,6 @@ export async function GET(
       })),
       starterCode,
     }
-
-    // Cache into the catalog row (best-effort; ignore if the problem isn't seeded).
-    const supabase = createSupabaseServiceClient()
-    await supabase
-      .from("problems")
-      .update({
-        lc_question_id: payload.questionId,
-        description_md: problem.content,
-        starter_code: starterCode,
-      })
-      .eq("lc_slug", slug)
 
     return NextResponse.json(payload)
   } catch (error) {

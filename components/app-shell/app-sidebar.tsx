@@ -4,11 +4,13 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   CalendarCheck,
+  CalendarRange,
   Layers,
-  Shapes,
   RefreshCw,
-  Dumbbell,
+  Timer,
+  Building2,
   Gauge,
+  Bug,
   Settings,
 } from "lucide-react"
 import {
@@ -25,26 +27,20 @@ import {
 import { useAuthStore } from "@/lib/stores/auth-store"
 import { cn } from "@/lib/utils"
 
+// v3 rail (PRD v3 §05/§11): the daily loop, the plan, the tracks, and the
+// honest readouts. Tracks (incl. DSA, behavioral, internals) live under /tracks;
+// mock authoring + companies are first-class.
 const navItems = [
   { title: "Today", href: "/", icon: CalendarCheck },
+  { title: "Plan", href: "/plan", icon: CalendarRange },
+  { title: "Tracks", href: "/tracks", icon: Layers },
   { title: "Review", href: "/review", icon: RefreshCw },
-  { title: "Practice", href: "/practice", icon: Dumbbell },
-  { title: "Patterns", href: "/patterns", icon: Shapes },
-  { title: "Browse", href: "/sheets", icon: Layers },
-  { title: "Stats", href: "/stats", icon: Gauge },
+  { title: "Mocks", href: "/mocks", icon: Timer },
+  { title: "Companies", href: "/companies", icon: Building2 },
+  { title: "Readiness", href: "/readiness", icon: Gauge },
+  { title: "Errors", href: "/errors", icon: Bug },
   { title: "Settings", href: "/settings", icon: Settings },
 ] as const
-
-// Flashcard authoring lives under Review ("Manage cards"), not the sidebar —
-// it's a low-frequency task and we keep the rail focused.
-
-// The rest of the FAANG loop (System Design, Behavioral) is hidden for now —
-// scope undecided. To re-enable, restore the "Interview loop" SidebarGroup below
-// and re-add the Network / MessagesSquare / SidebarGroupLabel imports.
-// const comingSoonItems = [
-//   { title: "System Design", href: "/system-design", icon: Network },
-//   { title: "Behavioral", href: "/behavioral", icon: MessagesSquare },
-// ] as const
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/"

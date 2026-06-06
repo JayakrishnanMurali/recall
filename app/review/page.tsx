@@ -11,14 +11,17 @@ import { Progress } from "@/components/ui/progress"
 import { apiFetch } from "@/lib/api"
 import { previewIntervals, type RecallGradeLabel } from "@/lib/fsrs/scheduler"
 import { useSettingsStore } from "@/lib/stores/settings-store"
+import type { UnitType } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 interface ReviewItem {
   cardId: string
-  type: "trigger" | "template" | "complexity" | "pitfall"
+  type: UnitType
   front: string
   back: string
-  patternName: string | null
+  trackName: string | null
+  trackSlug: string
+  competencyName: string | null
   fsrsState: unknown
 }
 
@@ -29,11 +32,13 @@ const GRADES: { label: RecallGradeLabel; key: string; className: string }[] = [
   { label: "Easy", key: "4", className: "border-info/40 text-info hover:bg-info/10" },
 ]
 
-const typeLabel: Record<ReviewItem["type"], string> = {
+const typeLabel: Record<UnitType, string> = {
+  concept: "Concept",
   trigger: "Trigger",
   template: "Template",
-  complexity: "Complexity",
-  pitfall: "Pitfall",
+  tradeoff: "Tradeoff",
+  fact: "Fact",
+  story: "Story",
 }
 
 /** "in ~6 min" / "in ~2 h" / "tomorrow" / "on Jun 14" from an ISO timestamp. */
@@ -162,8 +167,8 @@ export default function ReviewPage() {
             </p>
             <p className="max-w-xs text-sm text-muted-foreground">
               {reviewedCount > 0
-                ? `${reviewedCount} card${reviewedCount === 1 ? "" : "s"} reviewed. Problem reviews are interleaved into your Today session.`
-                : "Flashcards appear here when their spaced-repetition interval comes due."}
+                ? `${reviewedCount} card${reviewedCount === 1 ? "" : "s"} reviewed, interleaved across every track.`
+                : "Cards from every track appear here when their spaced-repetition interval comes due."}
             </p>
             {data?.nextDueAt ? (
               <span className="mt-1 flex items-center gap-1.5 rounded-full border border-border bg-elevated px-3 py-1 text-xs text-foreground">
@@ -198,8 +203,11 @@ export default function ReviewPage() {
                     <span className="rounded-full border border-border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
                       {typeLabel[current.type]}
                     </span>
-                    {current.patternName ? (
-                      <span className="text-xs text-muted-foreground">{current.patternName}</span>
+                    {current.trackName ? (
+                      <span className="text-xs text-muted-foreground">{current.trackName}</span>
+                    ) : null}
+                    {current.competencyName ? (
+                      <span className="text-xs text-muted-foreground/70">· {current.competencyName}</span>
                     ) : null}
                   </div>
                   <p className="text-2xl font-medium tracking-tight">{current.front}</p>
@@ -215,7 +223,16 @@ export default function ReviewPage() {
                   </span>
                   <p className="text-sm text-muted-foreground">{current.front}</p>
                   <div className="h-px w-12 bg-border" />
-                  <p className="text-lg font-medium text-foreground">{current.back}</p>
+                  <p
+                    className={cn(
+                      "font-medium text-foreground",
+                      current.type === "story"
+                        ? "whitespace-pre-line text-left text-sm leading-relaxed"
+                        : "text-lg",
+                    )}
+                  >
+                    {current.back}
+                  </p>
                 </div>
               </div>
             </div>

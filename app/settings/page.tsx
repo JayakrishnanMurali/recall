@@ -31,11 +31,43 @@ import {
   type ValidationLlm,
 } from "@/lib/stores/settings-store"
 import { useAuthStore } from "@/lib/stores/auth-store"
-import { seedSheets } from "@/lib/seed/sheets"
 import { cn } from "@/lib/utils"
 
+/** The 11 target companies (PRD v3 §07). Static so settings is decoupled from
+ * the companies API; the slugs match the seed. */
+const TARGET_COMPANIES: { slug: string; name: string }[] = [
+  { slug: "google", name: "Google" },
+  { slug: "meta", name: "Meta" },
+  { slug: "uber", name: "Uber" },
+  { slug: "databricks", name: "Databricks" },
+  { slug: "stripe", name: "Stripe" },
+  { slug: "atlassian", name: "Atlassian" },
+  { slug: "microsoft", name: "Microsoft" },
+  { slug: "linkedin", name: "LinkedIn" },
+  { slug: "adobe", name: "Adobe" },
+  { slug: "razorpay", name: "Razorpay" },
+  { slug: "phonepe", name: "PhonePe" },
+]
+
+/** The 11 tracks (PRD v3 §05). */
+const TRACKS: { slug: string; name: string }[] = [
+  { slug: "dsa", name: "Data Structures & Algorithms" },
+  { slug: "javascript-internals", name: "JavaScript Internals" },
+  { slug: "react-internals", name: "React Internals" },
+  { slug: "browser-internals", name: "Browser Internals" },
+  { slug: "frontend-performance", name: "Frontend Performance" },
+  { slug: "frontend-system-design", name: "Frontend System Design" },
+  { slug: "general-system-design", name: "General System Design" },
+  { slug: "behavioral", name: "Behavioral" },
+  { slug: "resume", name: "Resume" },
+  { slug: "networking", name: "Networking" },
+  { slug: "mock-interviews", name: "Mock Interviews" },
+]
+
 const SECTIONS = [
-  { id: "session", label: "Daily session" },
+  { id: "goal", label: "Goal & targets" },
+  { id: "capacity", label: "Capacity" },
+  { id: "tracks", label: "Tracks" },
   { id: "reviews", label: "Reviews" },
   { id: "struggle", label: "Struggle gates" },
   { id: "editor", label: "Editor" },
@@ -45,7 +77,6 @@ const SECTIONS = [
   { id: "danger", label: "Danger zone" },
 ] as const
 
-/** Highlights the nav entry for whichever section is in view (handles bottom). */
 function useActiveSection() {
   const [active, setActive] = useState<string>(SECTIONS[0].id)
   useEffect(() => {
@@ -58,7 +89,7 @@ function useActiveSection() {
       }
       const scroller = document.scrollingElement ?? document.documentElement
       if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 8) {
-        current = SECTIONS[SECTIONS.length - 1].id // pinned to last when at the bottom
+        current = SECTIONS[SECTIONS.length - 1].id
       }
       setActive(current)
     }
@@ -141,6 +172,7 @@ export default function SettingsPage() {
   const [confirmSettings, setConfirmSettings] = useState(false)
   const [confirmProgress, setConfirmProgress] = useState(false)
   const [resetting, setResetting] = useState(false)
+  const [generating, setGenerating] = useState(false)
 
   async function handleResetProgress() {
     setResetting(true)
@@ -156,17 +188,58 @@ export default function SettingsPage() {
     }
   }
 
-  function updateRatio(index: 0 | 1 | 2, raw: string) {
-    const value = Math.max(0, Math.min(100, Number(raw) || 0))
-    const next = [...settings.reviewNewWeakRatio] as [number, number, number]
-    next[index] = value
-    store.update({ reviewNewWeakRatio: next })
+  function toggleTarget(slug: string) {
+    const current = settings.targetCompanySlugs
+    const next = current.includes(slug)
+      ? current.filter((s) => s !== slug)
+      : [...current, slug]
+    store.update({ targetCompanySlugs: next })
+  }
+
+  function trackConfig(slug: string) {
+    return settings.perTrackConfig[slug] ?? { enabled: true, emphasis: 1 }
+  }
+  function setTrackConfig(slug: string, patch: Partial<{ enabled: boolean; emphasis: number }>) {
+    store.update({
+      perTrackConfig: {
+        ...settings.perTrackConfig,
+        [slug]: { ...trackConfig(slug), ...patch },
+      },
+    })
+  }
+
+  async function handleGeneratePlan() {
+    if (!settings.goalDate) {
+      toast.error("Set a goal date first.")
+      return
+    }
+    if (settings.targetCompanySlugs.length === 0) {
+      toast.error("Pick at least one target company.")
+      return
+    }
+    setGenerating(true)
+    try {
+      const res = await fetch("/api/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          goalDate: settings.goalDate,
+          targets: settings.targetCompanySlugs,
+        }),
+      })
+      if (!res.ok) throw new Error()
+      toast.success("Plan generated. See it under Plan.")
+    } catch {
+      toast.error("Couldn't generate the plan. Try again.")
+    } finally {
+      setGenerating(false)
+    }
   }
 
   return (
     <PageContainer
       title="Settings"
-      description="Tune sessions, scheduling, the editor, and your LeetCode connection."
+      description="Your goal, targets, capacity, and the engines behind the daily session."
     >
       <div className="flex gap-10">
         <nav className="sticky top-20 hidden h-fit w-44 shrink-0 lg:block">
@@ -191,43 +264,117 @@ export default function SettingsPage() {
         </nav>
 
         <div className="min-w-0 max-w-2xl flex-1 space-y-10 pb-24">
-          <Section id="session" title="Daily session" description="How your Today queue is composed each day.">
-            <Row label="Active sheet" hint="Feeds the new problems. Applies to your next session.">
-              <Select value={settings.activeSheetSlug} onValueChange={(v) => store.update({ activeSheetSlug: v })}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {seedSheets.map((sheet) => (
-                    <SelectItem key={sheet.slug} value={sheet.slug}>{sheet.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          <Section
+            id="goal"
+            title="Goal & targets"
+            description="Your 6-month goal date and the companies you're aiming for. These drive the plan and company readiness."
+          >
+            <Row label="Goal date" hint="When you want to be interview-ready.">
+              <Input
+                type="date"
+                value={settings.goalDate ?? ""}
+                onChange={(event) => store.update({ goalDate: event.target.value || null })}
+                className="w-full font-mono text-sm"
+              />
             </Row>
-            <Row label="Session size" hint="Items per day. Applies to your next session.">
+            <div className="py-4">
+              <Label className="text-sm font-medium">Target companies</Label>
+              <p className="mb-3 mt-0.5 text-xs text-muted-foreground">
+                Effort flows to whatever raises a target&apos;s offer probability fastest.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {TARGET_COMPANIES.map((company) => {
+                  const selected = settings.targetCompanySlugs.includes(company.slug)
+                  return (
+                    <button
+                      key={company.slug}
+                      type="button"
+                      onClick={() => toggleTarget(company.slug)}
+                      className={cn(
+                        "rounded-full border px-3 py-1 text-xs transition-colors",
+                        selected
+                          ? "border-primary/50 bg-primary/15 text-primary"
+                          : "border-border text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {company.name}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+            <Row
+              label="Generate plan"
+              hint="Build the 6-month, 4-phase plan from your goal date and targets."
+            >
+              <Button size="sm" onClick={handleGeneratePlan} disabled={generating}>
+                {generating ? "Generating…" : "Generate plan"}
+              </Button>
+            </Row>
+          </Section>
+
+          <Section
+            id="capacity"
+            title="Capacity"
+            description="Minutes you can study per day. Tonight's session is sized to this."
+          >
+            <Row label="Weekday minutes" hint="Mon–Fri available minutes.">
               <Slider
-                min={3}
-                max={12}
-                step={1}
-                value={[settings.dailySessionSize]}
-                onValueChange={([v]) => store.update({ dailySessionSize: v })}
+                min={30}
+                max={180}
+                step={15}
+                value={[settings.capacityMinutes.weekday]}
+                onValueChange={([v]) =>
+                  store.update({ capacityMinutes: { ...settings.capacityMinutes, weekday: v } })
+                }
                 className="flex-1"
               />
-              <span className="w-6 text-right font-mono text-sm">{settings.dailySessionSize}</span>
+              <span className="w-12 text-right font-mono text-sm">
+                {settings.capacityMinutes.weekday}m
+              </span>
             </Row>
-            <Row label="Review / new / weak mix" hint="Percent blend, applied to your next session.">
-              <div className="flex items-center gap-1.5">
-                {([0, 1, 2] as const).map((index) => (
-                  <Input
-                    key={index}
-                    type="number"
+            <Row label="Weekend minutes" hint="Sat–Sun — long-form mocks and builds fit here.">
+              <Slider
+                min={30}
+                max={360}
+                step={30}
+                value={[settings.capacityMinutes.weekend]}
+                onValueChange={([v]) =>
+                  store.update({ capacityMinutes: { ...settings.capacityMinutes, weekend: v } })
+                }
+                className="flex-1"
+              />
+              <span className="w-12 text-right font-mono text-sm">
+                {settings.capacityMinutes.weekend}m
+              </span>
+            </Row>
+          </Section>
+
+          <Section
+            id="tracks"
+            title="Tracks"
+            description="Which of the eleven tracks are active and how much to emphasise each."
+          >
+            {TRACKS.map((track) => {
+              const config = trackConfig(track.slug)
+              return (
+                <Row key={track.slug} label={track.name}>
+                  <Slider
                     min={0}
-                    max={100}
-                    value={settings.reviewNewWeakRatio[index]}
-                    onChange={(event) => updateRatio(index, event.target.value)}
-                    className="w-14 text-center font-mono text-xs"
+                    max={1}
+                    step={0.1}
+                    value={[config.emphasis]}
+                    onValueChange={([v]) => setTrackConfig(track.slug, { emphasis: v })}
+                    disabled={!config.enabled}
+                    className="flex-1"
                   />
-                ))}
-              </div>
-            </Row>
+                  <Switch
+                    checked={config.enabled}
+                    onCheckedChange={(c) => setTrackConfig(track.slug, { enabled: c })}
+                  />
+                </Row>
+              )
+            })}
           </Section>
 
           <Section id="reviews" title="Reviews" description="Spaced repetition with FSRS.">
@@ -340,7 +487,7 @@ export default function SettingsPage() {
           </Section>
 
           <Section id="data" title="Data" description="Your progress lives in Supabase — keep your own copy.">
-            <Row label="Export progress" hint="Download attempts, cards, notes, errors, sessions, and mocks as JSON.">
+            <Row label="Export progress" hint="Download attempts, cards, errors, sessions, and mocks as JSON.">
               <Button asChild variant="outline" size="sm">
                 <a href="/api/export" download="recall-export.json">
                   Export JSON
@@ -355,7 +502,7 @@ export default function SettingsPage() {
                 Reset settings
               </Button>
             </Row>
-            <Row label="Reset progress" hint="Wipe all attempts, cards, notes, errors, and sessions. Stats, heatmap, and streak reset too.">
+            <Row label="Reset progress" hint="Wipe all attempts, cards, errors, and sessions; reset every card's schedule.">
               <Button variant="destructive" size="sm" onClick={() => setConfirmProgress(true)}>
                 Reset progress
               </Button>
@@ -392,9 +539,9 @@ export default function SettingsPage() {
           <DialogHeader>
             <DialogTitle>Reset all progress?</DialogTitle>
             <DialogDescription>
-              This wipes every attempt, review card, note, error, and session. Your stats,
-              heatmap, and streak reset to zero. The problem catalog and your LeetCode
-              connection stay. This can&apos;t be undone.
+              This wipes every attempt, error, and session, and resets every review card&apos;s
+              schedule. The competency graph and your LeetCode connection stay. This can&apos;t be
+              undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

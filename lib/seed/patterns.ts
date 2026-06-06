@@ -1,4 +1,4 @@
-import type { Pattern } from "@/lib/types"
+import type { Pattern } from "./legacy"
 
 /**
  * Authored pattern catalog (PRD §06). Lessons, templates, and triggers are

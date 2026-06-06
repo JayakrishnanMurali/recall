@@ -4,19 +4,29 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch } from "@/lib/api"
 import { useSettingsStore } from "@/lib/stores/settings-store"
 
+import type {
+  SessionItemKind,
+  SessionItemReason,
+  SessionItemStatus,
+} from "@/lib/types"
+
 export interface TodaySessionItem {
   id: string
-  reason: "review" | "new" | "weak" | "flashcard"
-  status: "pending" | "active" | "solved" | "skipped" | "deferred"
-  problemSlug: string | null
+  reason: SessionItemReason
+  kind: SessionItemKind
+  status: SessionItemStatus
+  refId: string | null
+  exerciseSlug?: string
+  trackSlug: string
+  estimateMinutes: number
   note: string
   title: string
   difficulty: "Easy" | "Medium" | "Hard" | null
-  patternName: string | null
 }
 
 export interface TodaySession {
   date: string
+  minutesBudget: number
   items: TodaySessionItem[]
   completedCount: number
   total: number
@@ -25,19 +35,19 @@ export interface TodaySession {
   unaidedPercent: number
 }
 
+/** Is the given date a weekend (local)? Drives weekday vs weekend capacity. */
+function isWeekendToday(): boolean {
+  const day = new Date().getDay()
+  return day === 0 || day === 6
+}
+
 export function useTodaySession() {
-  const sheet = useSettingsStore((state) => state.activeSheetSlug)
-  const size = useSettingsStore((state) => state.dailySessionSize)
-  const ratio = useSettingsStore((state) => state.reviewNewWeakRatio)
-  const query = new URLSearchParams({
-    sheet,
-    size: String(size),
-    review: String(ratio[0]),
-    new: String(ratio[1]),
-    weak: String(ratio[2]),
-  })
+  const capacity = useSettingsStore((state) => state.capacityMinutes)
+  const weekend = isWeekendToday()
+  const minutes = weekend ? capacity.weekend : capacity.weekday
+  const query = new URLSearchParams({ minutes: String(minutes), weekend: String(weekend) })
   return useQuery({
-    queryKey: ["today-session", sheet, size, ratio.join("-")],
+    queryKey: ["today-session", minutes, weekend],
     queryFn: () => apiFetch<TodaySession>(`/api/session/today?${query.toString()}`),
   })
 }

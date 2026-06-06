@@ -7,15 +7,18 @@ interface ErrorRow {
   tag: string | null
   detail: string | null
   created_at: string
-  problems: { lc_slug: string; title: string; patterns: { name: string } | null } | null
+  exercises: { slug: string; title: string; competencies: { name: string } | null } | null
+  tracks: { name: string } | null
 }
 
-/** GET /api/errors — the error log for the Errors tab on Stats. */
+/** GET /api/errors — the cross-track error log (PRD v3 §12). */
 export async function GET() {
   const supabase = createSupabaseServiceClient()
   const { data } = await supabase
     .from("errors")
-    .select("id, class, tag, detail, created_at, problems(lc_slug, title, patterns(name))")
+    .select(
+      "id, class, tag, detail, created_at, exercises(slug, title, competencies(name)), tracks(name)",
+    )
     .order("created_at", { ascending: false })
     .limit(200)
 
@@ -25,9 +28,10 @@ export async function GET() {
     tag: row.tag,
     detail: row.detail,
     createdAt: row.created_at,
-    problemSlug: row.problems?.lc_slug ?? null,
-    problemTitle: row.problems?.title ?? null,
-    patternName: row.problems?.patterns?.name ?? null,
+    exerciseSlug: row.exercises?.slug ?? null,
+    exerciseTitle: row.exercises?.title ?? null,
+    competencyName: row.exercises?.competencies?.name ?? null,
+    trackName: row.tracks?.name ?? null,
   }))
 
   return NextResponse.json({ errors })

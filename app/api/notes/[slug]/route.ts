@@ -2,9 +2,10 @@ import { NextResponse } from "next/server"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
 
 /**
- * GET /api/notes/[slug] — your saved recall note for a problem plus your last
- * accepted solution, so when a problem comes back for review you can check your
- * own past trigger/invariant/complexity instead of starting cold.
+ * GET /api/notes/[slug] — your last accepted solution for an exercise, so a
+ * problem coming back for review can be checked against your own past code.
+ * `[slug]` is the exercise slug. v3 retired the standalone `notes` table; recall
+ * triggers/invariants now live as knowledge units, so `note` is always null here.
  */
 export async function GET(
   _request: Request,
@@ -13,41 +14,24 @@ export async function GET(
   const { slug } = await params
   const supabase = createSupabaseServiceClient()
 
-  const { data: problem } = await supabase
-    .from("problems")
+  const { data: exercise } = await supabase
+    .from("exercises")
     .select("id")
-    .eq("lc_slug", slug)
+    .or(`slug.eq.${slug},ref_lc_slug.eq.${slug}`)
     .maybeSingle()
-  if (!problem) {
+  if (!exercise) {
     return NextResponse.json({ note: null, lastSolution: null })
   }
 
-  const [{ data: note }, { data: lastAccepted }] = await Promise.all([
-    supabase
-      .from("notes")
-      .select("recall_trigger, invariant, time_cx, space_cx, updated_at")
-      .eq("problem_id", problem.id)
-      .maybeSingle(),
-    supabase
-      .from("attempts")
-      .select("code, created_at")
-      .eq("problem_id", problem.id)
-      .eq("verdict", "Accepted")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-  ])
+  const { data: lastAccepted } = await supabase
+    .from("attempts")
+    .select("payload, created_at")
+    .eq("exercise_id", exercise.id)
+    .eq("verdict", "Accepted")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle()
 
-  return NextResponse.json({
-    note: note
-      ? {
-          recallTrigger: note.recall_trigger,
-          invariant: note.invariant,
-          timeCx: note.time_cx,
-          spaceCx: note.space_cx,
-          updatedAt: note.updated_at,
-        }
-      : null,
-    lastSolution: lastAccepted?.code ?? null,
-  })
+  const payload = lastAccepted?.payload as { code?: string } | null
+  return NextResponse.json({ note: null, lastSolution: payload?.code ?? null })
 }

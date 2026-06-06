@@ -10,21 +10,23 @@ export interface RunCaseResult {
   detail?: string
 }
 
-/** Per-problem editor buffer — survives navigation, no layout shift (PRD §15). */
-export interface ProblemBuffer {
+/** Per-exercise answer buffer — survives navigation, no layout shift (PRD §15).
+ *  For DSA/machine-coding this holds Monaco code; for explain/design/drill the
+ *  free-text answer; STAR stories carry their own structured buffer. */
+export interface ExerciseBuffer {
   code: string
   runResults: RunCaseResult[]
   submitStatus: SubmitStatus
 }
 
-/** Per-problem Solve-workbench layout, persisted so reloads don't shift. */
+/** Per-exercise Solve-workbench layout, persisted so reloads don't shift. */
 export interface LayoutState {
   preset: SolveLayoutPreset
-  /** Resizable split position, percentage of the problem panel. */
+  /** Resizable split position, percentage of the prompt panel. */
   splitPercent: number
   fullscreen: boolean
   zen: boolean
-  /** Problem panel on the right instead of the left. */
+  /** Prompt panel on the right instead of the left. */
   swapped: boolean
 }
 
@@ -36,21 +38,21 @@ const defaultLayout: LayoutState = {
   swapped: false,
 }
 
-const emptyBuffer: ProblemBuffer = {
+const emptyBuffer: ExerciseBuffer = {
   code: "",
   runResults: [],
   submitStatus: "idle",
 }
 
 interface EditorStore {
-  buffers: Record<string, ProblemBuffer>
+  buffers: Record<string, ExerciseBuffer>
   layouts: Record<string, LayoutState>
-  getBuffer: (slug: string) => ProblemBuffer
-  getLayout: (slug: string) => LayoutState
-  setCode: (slug: string, code: string) => void
-  setRunResults: (slug: string, runResults: RunCaseResult[]) => void
-  setSubmitStatus: (slug: string, submitStatus: SubmitStatus) => void
-  updateLayout: (slug: string, patch: Partial<LayoutState>) => void
+  getBuffer: (exerciseKey: string) => ExerciseBuffer
+  getLayout: (exerciseKey: string) => LayoutState
+  setCode: (exerciseKey: string, code: string) => void
+  setRunResults: (exerciseKey: string, runResults: RunCaseResult[]) => void
+  setSubmitStatus: (exerciseKey: string, submitStatus: SubmitStatus) => void
+  updateLayout: (exerciseKey: string, patch: Partial<LayoutState>) => void
 }
 
 export const useEditorStore = create<EditorStore>()(
@@ -58,40 +60,40 @@ export const useEditorStore = create<EditorStore>()(
     (set, get) => ({
       buffers: {},
       layouts: {},
-      getBuffer: (slug) => get().buffers[slug] ?? emptyBuffer,
-      getLayout: (slug) => get().layouts[slug] ?? defaultLayout,
-      setCode: (slug, code) =>
+      getBuffer: (exerciseKey) => get().buffers[exerciseKey] ?? emptyBuffer,
+      getLayout: (exerciseKey) => get().layouts[exerciseKey] ?? defaultLayout,
+      setCode: (exerciseKey, code) =>
         set((state) => ({
           buffers: {
             ...state.buffers,
-            [slug]: { ...(state.buffers[slug] ?? emptyBuffer), code },
+            [exerciseKey]: { ...(state.buffers[exerciseKey] ?? emptyBuffer), code },
           },
         })),
-      setRunResults: (slug, runResults) =>
+      setRunResults: (exerciseKey, runResults) =>
         set((state) => ({
           buffers: {
             ...state.buffers,
-            [slug]: { ...(state.buffers[slug] ?? emptyBuffer), runResults },
+            [exerciseKey]: { ...(state.buffers[exerciseKey] ?? emptyBuffer), runResults },
           },
         })),
-      setSubmitStatus: (slug, submitStatus) =>
+      setSubmitStatus: (exerciseKey, submitStatus) =>
         set((state) => ({
           buffers: {
             ...state.buffers,
-            [slug]: { ...(state.buffers[slug] ?? emptyBuffer), submitStatus },
+            [exerciseKey]: { ...(state.buffers[exerciseKey] ?? emptyBuffer), submitStatus },
           },
         })),
-      updateLayout: (slug, patch) =>
+      updateLayout: (exerciseKey, patch) =>
         set((state) => ({
           layouts: {
             ...state.layouts,
-            [slug]: { ...(state.layouts[slug] ?? defaultLayout), ...patch },
+            [exerciseKey]: { ...(state.layouts[exerciseKey] ?? defaultLayout), ...patch },
           },
         })),
     }),
     {
       name: "recall-editor",
-      // Only persist layouts; code buffers stay in memory for the session.
+      // Only persist layouts; answer buffers stay in memory for the session.
       partialize: (state) => ({ layouts: state.layouts }),
     },
   ),

@@ -1,11 +1,24 @@
 import { NextResponse } from "next/server"
 import { getLeetCodeClient, SessionExpiredError } from "@/lib/leetcode/client"
 import { submitAndAwait } from "@/lib/leetcode/submit"
-import { ensureProblem } from "@/lib/leetcode/ensure-problem"
 import { reviewCard } from "@/lib/fsrs/scheduler"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { ensureRecallCardForExercise } from "@/lib/exercise/recall-card"
 
-/** Map a non-Accepted LeetCode verdict to one of our error classes. */
+/** LeetCode verdict → our attempt_verdict enum. */
+function toAttemptVerdict(statusMsg: string): string {
+  const map: Record<string, string> = {
+    Accepted: "Accepted",
+    "Wrong Answer": "WrongAnswer",
+    "Time Limit Exceeded": "TLE",
+    "Memory Limit Exceeded": "RE",
+    "Runtime Error": "RE",
+    "Compile Error": "CE",
+  }
+  return map[statusMsg] ?? "WrongAnswer"
+}
+
+/** Non-Accepted verdict → Error Engine class. */
 function verdictToErrorClass(statusMsg: string): string | null {
   const map: Record<string, string> = {
     "Wrong Answer": "WA",
@@ -19,8 +32,10 @@ function verdictToErrorClass(statusMsg: string): string | null {
 
 /**
  * POST /api/lc/submit/[slug] — submit JS to LeetCode, poll the authoritative
- * verdict, and capture the attempt (PRD §09 sync contract; struggle/FSRS
- * integration lands in later steps). Returns 401 SESSION_EXPIRED for re-auth.
+ * verdict, and capture the attempt against the v3 schema (exercise-keyed). On a
+ * failed submit it logs a cross-track error and schedules the competency's recall
+ * card "Again" so problems you couldn't crack resurface. `[slug]` is the exercise
+ * slug (= the LeetCode slug for DSA). Returns 401 SESSION_EXPIRED for re-auth.
  */
 export async function POST(
   request: Request,
@@ -59,49 +74,57 @@ export async function POST(
     const verdict = await submitAndAwait(slug, problem.questionId, code)
     const accepted = verdict.statusMsg === "Accepted"
 
-    // Capture the attempt against the catalog row, creating it from live metadata
-    // if this slug isn't seeded yet (so any LeetCode problem is tracked).
+    // Resolve the v3 exercise (DSA exercise slug = LeetCode slug; also try ref).
     const supabase = createSupabaseServiceClient()
-    const problemRow = await ensureProblem(slug, problem).catch(() => null)
-    if (problemRow) {
-      await supabase.from("attempts").insert({
-        problem_id: problemRow.id,
-        code,
-        verdict: verdict.statusMsg,
-        runtime_pct: verdict.runtimePercentile,
-        mem_pct: verdict.memoryPercentile,
-        duration_s: durationSeconds,
-        hints_used: hintsUsed,
-        hint_level: hintLevel,
-        unaided,
-      })
+    const { data: exercise } = await supabase
+      .from("exercises")
+      .select("id, competency_id, slug, ref_lc_slug, competencies(track_id)")
+      .or(`slug.eq.${slug},ref_lc_slug.eq.${slug}`)
+      .maybeSingle()
 
-      // A failed submit logs the error class AND schedules a retry (FSRS "Again")
-      // so problems you couldn't crack come back instead of disappearing.
+    if (exercise) {
+      const competency = exercise.competencies as unknown as { track_id: string } | null
+      const { data: attempt } = await supabase
+        .from("attempts")
+        .insert({
+          exercise_id: exercise.id,
+          payload: { code },
+          verdict: toAttemptVerdict(verdict.statusMsg),
+          runtime_pct: verdict.runtimePercentile,
+          mem_pct: verdict.memoryPercentile,
+          duration_s: durationSeconds,
+          hints_used: hintsUsed,
+          hint_level: hintLevel,
+          unaided,
+        })
+        .select("id")
+        .maybeSingle()
+
       if (!accepted) {
         const errorClass = verdictToErrorClass(verdict.statusMsg)
         if (errorClass) {
-          await supabase
-            .from("errors")
-            .insert({ problem_id: problemRow.id, class: errorClass, detail: verdict.statusMsg })
+          await supabase.from("errors").insert({
+            track_id: competency?.track_id ?? null,
+            exercise_id: exercise.id,
+            attempt_id: attempt?.id ?? null,
+            class: errorClass,
+            detail: verdict.statusMsg,
+          })
         }
-        const { data: existingCard } = await supabase
-          .from("cards")
-          .select("fsrs_state")
-          .eq("ref_type", "problem")
-          .eq("ref_id", problemRow.id)
-          .maybeSingle()
-        const review = reviewCard(existingCard?.fsrs_state ?? null, "Again", 0.9)
-        await supabase.from("cards").upsert(
-          {
-            ref_type: "problem",
-            ref_id: problemRow.id,
-            fsrs_state: review.card,
-            last_grade: "Again",
-            due_at: review.dueAt,
-          },
-          { onConflict: "ref_type,ref_id" },
-        )
+        // Schedule the competency's recall card "Again" so it comes back.
+        const unitId = await ensureRecallCardForExercise(supabase, exercise.competency_id as string)
+        if (unitId) {
+          const { data: existingCard } = await supabase
+            .from("cards")
+            .select("fsrs_state")
+            .eq("unit_id", unitId)
+            .maybeSingle()
+          const review = reviewCard(existingCard?.fsrs_state ?? null, "Again", 0.9)
+          await supabase.from("cards").upsert(
+            { unit_id: unitId, fsrs_state: review.card, last_grade: "Again", due_at: review.dueAt },
+            { onConflict: "unit_id" },
+          )
+        }
       }
     }
 

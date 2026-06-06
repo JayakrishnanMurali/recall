@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
-import { ensureProblem } from "@/lib/leetcode/ensure-problem"
 import { reviewCard, type RecallGradeLabel } from "@/lib/fsrs/scheduler"
 
 const VALID_GRADES: RecallGradeLabel[] = ["Again", "Hard", "Good", "Easy"]
@@ -14,10 +13,21 @@ interface CaptureBody {
   spaceCx?: string
 }
 
+type ServiceClient = ReturnType<typeof createSupabaseServiceClient>
+
 /**
- * POST /api/capture/[slug] — the AC sync contract (PRD §09): create/update the
- * FSRS review card from the recall grade and store the recall note. Idempotent
- * upserts keyed on (ref_type, ref_id) and problem_id.
+ * POST /api/capture/[slug] — the capture/grade step (PRD v3 §03/§09): from the
+ * confirmed recall grade, create/upsert the exercise's FSRS review card and
+ * record the recall note.
+ *
+ * v3 collapses v2's polymorphic (ref_type, ref_id) into a single ref:
+ * `cards.unit_id` → `knowledge_units`. So we resolve the exercise → competency,
+ * find-or-create a `type='trigger'` knowledge unit that represents this
+ * exercise's recall card, and upsert the FSRS card on its `unit_id`. The note
+ * (trigger / invariant / complexity) is stored on the unit's front/back so it
+ * resurfaces in the unified review queue.
+ *
+ * Dynamic route params are async Promises in this Next.js — await them.
  */
 export async function POST(
   request: Request,
@@ -35,17 +45,33 @@ export async function POST(
   }
 
   const supabase = createSupabaseServiceClient()
-  const problemRow = await ensureProblem(slug).catch(() => null)
-  if (!problemRow) {
-    return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 })
+
+  const { data: exercise } = await supabase
+    .from("exercises")
+    .select("id, competency_id, title")
+    .eq("slug", slug)
+    .maybeSingle()
+  if (!exercise) {
+    return NextResponse.json({ error: "EXERCISE_NOT_FOUND" }, { status: 404 })
   }
 
-  // Load any existing FSRS state for this problem card.
+  const unitId = await ensureRecallUnit(supabase, {
+    competencyId: exercise.competency_id,
+    exerciseTitle: exercise.title,
+    recallTrigger: body.recallTrigger,
+    invariant: body.invariant,
+    timeCx: body.timeCx,
+    spaceCx: body.spaceCx,
+  })
+  if (!unitId) {
+    return NextResponse.json({ error: "CAPTURE_FAILED" }, { status: 500 })
+  }
+
+  // Load any existing FSRS state for this unit's card.
   const { data: existingCard } = await supabase
     .from("cards")
     .select("fsrs_state")
-    .eq("ref_type", "problem")
-    .eq("ref_id", problemRow.id)
+    .eq("unit_id", unitId)
     .maybeSingle()
 
   const review = reviewCard(
@@ -56,36 +82,91 @@ export async function POST(
 
   const { error: cardError } = await supabase.from("cards").upsert(
     {
-      ref_type: "problem",
-      ref_id: problemRow.id,
+      unit_id: unitId,
       fsrs_state: review.card,
       last_grade: body.grade,
       due_at: review.dueAt,
     },
-    { onConflict: "ref_type,ref_id" },
+    { onConflict: "unit_id" },
   )
   if (cardError) {
     console.error("card upsert failed", cardError)
     return NextResponse.json({ error: "CAPTURE_FAILED" }, { status: 500 })
   }
 
-  // Store the recall note — only when there's content, so a grade-only
-  // re-review never wipes an existing note.
-  const noteFields = {
-    recall_trigger: body.recallTrigger?.trim() || null,
-    invariant: body.invariant?.trim() || null,
-    time_cx: body.timeCx?.trim() || null,
-    space_cx: body.spaceCx?.trim() || null,
-  }
-  if (Object.values(noteFields).some(Boolean)) {
-    await supabase.from("notes").upsert(
-      { problem_id: problemRow.id, ...noteFields, updated_at: new Date().toISOString() },
-      { onConflict: "problem_id" },
-    )
-  }
+  // Record the capture as an attempt so it counts as evidence for the
+  // competency's mastery rollup.
+  await supabase.from("attempts").insert({
+    exercise_id: exercise.id,
+    payload: {
+      recallTrigger: body.recallTrigger ?? null,
+      invariant: body.invariant ?? null,
+      timeCx: body.timeCx ?? null,
+      spaceCx: body.spaceCx ?? null,
+    },
+    verdict: "Accepted",
+  })
 
   return NextResponse.json({
     dueAt: review.dueAt,
     intervalDays: review.intervalDays,
   })
+}
+
+/**
+ * Find-or-create the `type='trigger'` knowledge unit that owns this exercise's
+ * recall card. Idempotent on (competency_id, front=exercise title): re-capturing
+ * the same exercise reuses (and refreshes the back of) the same unit/card rather
+ * than spawning duplicates. Returns the unit id, or null on failure.
+ */
+async function ensureRecallUnit(
+  supabase: ServiceClient,
+  input: {
+    competencyId: string
+    exerciseTitle: string
+    recallTrigger?: string
+    invariant?: string
+    timeCx?: string
+    spaceCx?: string
+  },
+): Promise<string | null> {
+  const front = input.recallTrigger?.trim() || input.exerciseTitle
+  const backParts = [
+    input.invariant?.trim() ? `Invariant: ${input.invariant.trim()}` : null,
+    input.timeCx?.trim() ? `Time: ${input.timeCx.trim()}` : null,
+    input.spaceCx?.trim() ? `Space: ${input.spaceCx.trim()}` : null,
+  ].filter(Boolean)
+  const back = backParts.join(" · ")
+
+  const { data: existing } = await supabase
+    .from("knowledge_units")
+    .select("id")
+    .eq("competency_id", input.competencyId)
+    .eq("type", "trigger")
+    .eq("front", front)
+    .maybeSingle()
+
+  if (existing) {
+    // Refresh the back only when there's new note content.
+    if (back) {
+      await supabase.from("knowledge_units").update({ back }).eq("id", existing.id)
+    }
+    return existing.id
+  }
+
+  const { data: created, error } = await supabase
+    .from("knowledge_units")
+    .insert({
+      competency_id: input.competencyId,
+      type: "trigger",
+      front,
+      back,
+    })
+    .select("id")
+    .single()
+  if (error) {
+    console.error("knowledge_unit insert failed", error)
+    return null
+  }
+  return created?.id ?? null
 }

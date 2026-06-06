@@ -80,6 +80,101 @@ ${input.code || "(empty)"}
 { "sound": true|false, "gap": "one sentence: the missing/wrong piece, or empty if correct" }`
 }
 
+/**
+ * Frontend / general system-design grader (PRD v3 §04). Scores six senior-bar
+ * dimensions and names the single highest-leverage gap. Same strict
+ * judge-don't-solve contract — the model never designs it for the candidate.
+ */
+export function buildDesignPrompt(input: {
+  title: string
+  prompt: string
+  constraints?: string
+  answer: string
+}): string {
+  return `# ROLE
+You are a strict staff-level interviewer at a top company. Score the candidate's
+SYSTEM DESIGN answer. DO NOT design it for them or reveal a model answer. Only
+judge, and name the single highest-leverage gap.
+
+# PROMPT
+${input.title}
+${input.prompt || "(see title)"}
+
+# CONSTRAINTS / SCALE
+${input.constraints || "(none specified)"}
+
+# CANDIDATE ANSWER
+${input.answer || "(empty)"}
+
+# OUTPUT — return ONLY this JSON, nothing else
+{ "scores": { "requirements": 0-5, "componentModel": 0-5, "dataFlow": 0-5,
+  "tradeoffs": 0-5, "performance": 0-5, "scale": 0-5 },
+  "verdict": "no-hire|lean-no|lean-hire|hire|strong-hire",
+  "biggest_gap": "one sentence" }`
+}
+
+/**
+ * Behavioral STAR-story grader (PRD v3 §04). Scores the recalled telling for a
+ * senior bar across five dimensions and names the weakest one — trains the story
+ * without flattering it. Never rewrites the story.
+ */
+export function buildStoryPrompt(input: {
+  title: string
+  themes?: string[]
+  situation: string
+  task: string
+  action: string
+  result: string
+}): string {
+  const themes = input.themes?.length ? input.themes.join(", ") : "(none tagged)"
+  return `# ROLE
+You are a strict staff-level interviewer scoring a BEHAVIORAL answer for a senior
+bar. DO NOT rewrite or improve the story. Only judge structure, scope, impact,
+ownership and conflict — and name the single weakest dimension.
+
+# STORY
+${input.title} · themes: ${themes}
+Situation: ${input.situation || "(empty)"}
+Task: ${input.task || "(empty)"}
+Action: ${input.action || "(empty)"}
+Result: ${input.result || "(empty)"}
+
+# OUTPUT — return ONLY this JSON, nothing else
+{ "scores": { "structure": 0-5, "scope": 0-5, "impact": 0-5,
+  "ownership": 0-5, "conflict": 0-5 },
+  "verdict": "no-hire|lean-no|lean-hire|hire|strong-hire",
+  "biggest_gap": "one sentence: the weakest dimension" }`
+}
+
+/**
+ * From-memory explanation grader (PRD v3 §04) for the internals tracks (JS /
+ * React / Browser). Grades a recalled explanation of how something works for
+ * correctness and depth without supplying the answer.
+ */
+export function buildExplanationPrompt(input: {
+  title: string
+  prompt: string
+  answer: string
+}): string {
+  return `# ROLE
+You are a strict staff-level interviewer. Grade the candidate's FROM-MEMORY
+explanation of how the topic below works, for CORRECTNESS and DEPTH. DO NOT teach
+it, correct it, or supply the right answer — only judge, and name the single
+biggest gap or misconception.
+
+# TOPIC
+${input.title}
+${input.prompt || "(explain the topic above)"}
+
+# CANDIDATE EXPLANATION
+${input.answer || "(empty)"}
+
+# OUTPUT — return ONLY this JSON, nothing else
+{ "scores": { "correctness": 0-5, "depth": 0-5, "completeness": 0-5 },
+  "verdict": "no-hire|lean-no|lean-hire|hire|strong-hire",
+  "biggest_gap": "one sentence" }`
+}
+
 /** Tolerantly parse the first JSON object out of a pasted LLM reply. */
 export function parseVerdictJson<T>(raw: string): T | null {
   const match = raw.match(/\{[\s\S]*\}/)

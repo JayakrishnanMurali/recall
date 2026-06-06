@@ -3,20 +3,23 @@ import { createSupabaseServiceClient } from "@/lib/supabase/server"
 
 /**
  * GET /api/export — a full JSON snapshot of your progress (attempts, cards,
- * notes, errors, validations, sessions, mocks) so 90 days of work isn't trapped
- * in one database. Catalog tables are excluded — they're reproducible from seed.
+ * grades, stories, errors, sessions, mocks, readiness history) so months of work
+ * aren't trapped in one database. The competency catalog is excluded — it's
+ * reproducible from seed.
  */
 export async function GET() {
   const supabase = createSupabaseServiceClient()
   const tables = [
     "attempts",
     "cards",
-    "notes",
     "errors",
     "approaches",
     "complexity_checks",
+    "design_grades",
+    "stories",
     "sessions",
     "mocks",
+    "readiness_snapshots",
   ] as const
 
   const data: Record<string, unknown[]> = {}

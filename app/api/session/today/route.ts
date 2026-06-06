@@ -11,131 +11,90 @@ function isResolved(item: ComposedItem): boolean {
 }
 
 /**
- * GET /api/session/today — returns (composing + persisting on first hit) today's
- * session, reconciles solved items against Accepted attempts, and computes the
- * streak + unaided %.
+ * GET /api/session/today — composes (and persists on first hit) today's session
+ * sized to tonight's MINUTES (PRD v3 §08/§11), reconciles solved items against
+ * passing attempts + reviewed cards, and returns streak + unaided %.
+ * Query: ?minutes=75&weekend=false (from the client's capacity settings).
  */
 export async function GET(request: Request) {
   const url = new URL(request.url)
-  const activeSheetSlug = url.searchParams.get("sheet") ?? "neetcode-150"
-  const size = Number(url.searchParams.get("size") ?? 5)
-  const ratio: [number, number, number] = [
-    Number(url.searchParams.get("review") ?? 50),
-    Number(url.searchParams.get("new") ?? 30),
-    Number(url.searchParams.get("weak") ?? 20),
-  ]
+  const minutesBudget = Number(url.searchParams.get("minutes") ?? 75)
+  const isWeekend = url.searchParams.get("weekend") === "true"
 
   const supabase = createSupabaseServiceClient()
   const today = todayString()
 
   let { data: session } = await supabase
     .from("sessions")
-    .select("id, date, items, status")
+    .select("id, date, items, status, minutes_budget")
     .eq("date", today)
     .maybeSingle()
 
   if (!session) {
-    const items = await composeSession({ activeSheetSlug, size, ratio })
+    const items = await composeSession({ date: today, minutesBudget, isWeekend })
     const { data: inserted } = await supabase
       .from("sessions")
-      .insert({ date: today, items, status: "active", completed_count: 0 })
-      .select("id, date, items, status")
+      .insert({ date: today, items, status: "active", completed_count: 0, minutes_budget: minutesBudget })
+      .select("id, date, items, status, minutes_budget")
       .maybeSingle()
-    session = inserted ?? { id: "", date: today, items, status: "active" }
+    session = inserted ?? { id: "", date: today, items, status: "active", minutes_budget: minutesBudget }
   }
 
   let items = (session.items as ComposedItem[]) ?? []
 
-  // Reconcile: mark items solved if an Accepted attempt exists since midnight.
-  const pendingProblemIds = items
-    .filter((item) => item.problemId && !isResolved(item))
-    .map((item) => item.problemId as string)
-  if (pendingProblemIds.length) {
-    const { data: accepted } = await supabase
+  // Reconcile exercise/drill items: solved if a passing attempt exists today.
+  const pendingExerciseIds = items
+    .filter((i) => (i.kind === "exercise" || i.kind === "drill") && i.refId && !isResolved(i))
+    .map((i) => i.refId as string)
+  if (pendingExerciseIds.length) {
+    const { data: passed } = await supabase
       .from("attempts")
-      .select("problem_id")
-      .eq("verdict", "Accepted")
+      .select("exercise_id, verdict")
+      .in("verdict", ["Accepted", "Graded"])
       .gte("created_at", `${today}T00:00:00Z`)
-      .in("problem_id", pendingProblemIds)
-    const solvedIds = new Set((accepted ?? []).map((a) => a.problem_id))
-    let changed = false
-    items = items.map((item) => {
-      if (item.problemId && solvedIds.has(item.problemId) && !isResolved(item)) {
-        changed = true
-        return { ...item, status: "solved" as const }
-      }
-      return item
-    })
-    if (changed) {
-      const allResolved = items.every(isResolved)
-      await supabase
-        .from("sessions")
-        .update({
-          items,
-          completed_count: items.filter((i) => i.status === "solved").length,
-          status: allResolved ? "complete" : "active",
-        })
-        .eq("date", today)
-    }
-  }
-
-  // Reconcile flashcards: a due flashcard whose card has been pushed into the
-  // future was reviewed today → mark solved.
-  const pendingFlashIds = items
-    .filter((item) => item.flashcardId && !isResolved(item))
-    .map((item) => item.flashcardId as string)
-  if (pendingFlashIds.length) {
-    const { data: flashCards } = await supabase
-      .from("cards")
-      .select("ref_id, due_at")
-      .eq("ref_type", "flashcard")
-      .in("ref_id", pendingFlashIds)
-    const reviewed = new Set(
-      (flashCards ?? [])
-        .filter((c) => c.due_at && new Date(c.due_at).getTime() > Date.now())
-        .map((c) => c.ref_id),
+      .in("exercise_id", pendingExerciseIds)
+    const solvedIds = new Set((passed ?? []).map((a) => a.exercise_id))
+    items = items.map((i) =>
+      i.refId && solvedIds.has(i.refId) && !isResolved(i) ? { ...i, status: "solved" as const } : i,
     )
-    if (reviewed.size) {
-      items = items.map((item) =>
-        item.flashcardId && reviewed.has(item.flashcardId) && !isResolved(item)
-          ? { ...item, status: "solved" as const }
-          : item,
+  }
+
+  // Reconcile the review item: solved once nothing is due anymore.
+  if (items.some((i) => i.kind === "review" && !isResolved(i))) {
+    const { count } = await supabase
+      .from("cards")
+      .select("id", { count: "exact", head: true })
+      .lte("due_at", new Date().toISOString())
+    if ((count ?? 0) === 0) {
+      items = items.map((i) =>
+        i.kind === "review" && !isResolved(i) ? { ...i, status: "solved" as const } : i,
       )
-      const allResolved = items.every(isResolved)
-      await supabase
-        .from("sessions")
-        .update({
-          items,
-          completed_count: items.filter((i) => i.status === "solved").length,
-          status: allResolved ? "complete" : "active",
-        })
-        .eq("date", today)
     }
   }
 
-  // Enrich with display fields.
-  const ids = items.map((item) => item.problemId).filter(Boolean) as string[]
-  const { data: problems } = ids.length
-    ? await supabase
-        .from("problems")
-        .select("id, title, difficulty, primary_pattern_id, patterns(name)")
-        .in("id", ids)
+  const completedCount = items.filter((i) => i.status === "solved").length
+  const sessionComplete = items.length > 0 && items.every(isResolved)
+  await supabase
+    .from("sessions")
+    .update({ items, completed_count: completedCount, status: sessionComplete ? "complete" : "active" })
+    .eq("date", today)
+
+  // Enrich exercise items with title/difficulty for display.
+  const exerciseIds = items
+    .filter((i) => i.refId && (i.kind === "exercise" || i.kind === "drill" || i.kind === "lesson"))
+    .map((i) => i.refId as string)
+  const { data: exercises } = exerciseIds.length
+    ? await supabase.from("exercises").select("id, title, difficulty").in("id", exerciseIds)
     : { data: [] }
-  const byId = new Map((problems ?? []).map((p) => [p.id, p]))
-  const enriched = items.map((item) => {
-    const problem = item.problemId ? byId.get(item.problemId) : undefined
-    const pattern = problem?.patterns as unknown as { name: string } | null
+  const exerciseById = new Map((exercises ?? []).map((e) => [e.id, e]))
+  const enriched = items.map((i) => {
+    const ex = i.refId ? exerciseById.get(i.refId) : undefined
     return {
-      ...item,
-      title: problem?.title ?? item.flashcardFront ?? item.problemSlug ?? "Unknown",
-      difficulty: problem?.difficulty ?? null,
-      patternName: pattern?.name ?? null,
+      ...i,
+      title: ex?.title ?? (i.kind === "review" ? "Due reviews" : i.note),
+      difficulty: ex?.difficulty ?? null,
     }
   })
-
-  const completedCount = items.filter((item) => item.status === "solved").length
-  const total = items.length
-  const sessionComplete = total > 0 && items.every(isResolved)
 
   const [streak, unaidedPercent] = await Promise.all([
     computeStreak(supabase, today, sessionComplete),
@@ -144,9 +103,10 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     date: today,
+    minutesBudget: session.minutes_budget ?? minutesBudget,
     items: enriched,
     completedCount,
-    total,
+    total: items.length,
     status: sessionComplete ? "complete" : "active",
     streak,
     unaidedPercent,
@@ -164,15 +124,14 @@ async function computeStreak(
     .lte("date", today)
     .order("date", { ascending: false })
     .limit(120)
-  const rows = data ?? []
   let streak = 0
   let cursor = new Date(`${today}T00:00:00Z`)
-  for (const row of rows) {
+  for (const row of data ?? []) {
     const expected = cursor.toISOString().slice(0, 10)
     if (row.date !== expected) break
     if (row.date === today && !todayComplete) {
       cursor = new Date(cursor.getTime() - 86_400_000)
-      continue // today not done yet — don't break the prior streak
+      continue
     }
     if (row.status !== "complete") break
     streak++
@@ -187,9 +146,8 @@ async function computeUnaidedPercent(
   const { data } = await supabase
     .from("attempts")
     .select("unaided, verdict")
-    .eq("verdict", "Accepted")
-  const accepted = data ?? []
-  if (accepted.length === 0) return 100
-  const unaided = accepted.filter((a) => a.unaided).length
-  return Math.round((unaided / accepted.length) * 100)
+    .in("verdict", ["Accepted", "Graded"])
+  const passed = data ?? []
+  if (passed.length === 0) return 100
+  return Math.round((passed.filter((a) => a.unaided).length / passed.length) * 100)
 }

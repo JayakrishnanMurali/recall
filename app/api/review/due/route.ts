@@ -1,10 +1,27 @@
 import { NextResponse } from "next/server"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import type { UnitType } from "@/lib/types"
+
+interface DueRow {
+  id: string
+  due_at: string | null
+  fsrs_state: unknown
+  knowledge_units: {
+    type: UnitType
+    front: string
+    back: string
+    competencies: {
+      name: string
+      tracks: { name: string; slug: string } | null
+    } | null
+  } | null
+}
 
 /**
- * GET /api/review/due — flashcard cards whose FSRS due date has arrived
- * (PRD §06 retrieval layer), most-overdue first, enriched with the flashcard
- * front/back/type and pattern name.
+ * GET /api/review/due — every due FSRS card across all tracks (PRD v3 §09), joined
+ * knowledge_units → competencies → tracks. Cards are interleaved by track (round-
+ * robin) rather than strict most-overdue order, so a single session spreads across
+ * DSA, internals, design, and behavioral instead of front-loading one track.
  */
 export async function GET() {
   const supabase = createSupabaseServiceClient()
@@ -12,8 +29,9 @@ export async function GET() {
 
   const { data: dueCards } = await supabase
     .from("cards")
-    .select("id, ref_id, due_at, fsrs_state")
-    .eq("ref_type", "flashcard")
+    .select(
+      "id, due_at, fsrs_state, knowledge_units(type, front, back, competencies(name, tracks(name, slug)))",
+    )
     .lte("due_at", nowIso)
     .order("due_at", { ascending: true })
 
@@ -21,37 +39,54 @@ export async function GET() {
   const { data: upcoming } = await supabase
     .from("cards")
     .select("due_at")
-    .eq("ref_type", "flashcard")
     .gt("due_at", nowIso)
     .order("due_at", { ascending: true })
     .limit(1)
   const nextDueAt = upcoming?.[0]?.due_at ?? null
 
-  const cards = dueCards ?? []
-  if (cards.length === 0) return NextResponse.json({ items: [], nextDueAt })
+  const rows = (dueCards ?? []) as unknown as DueRow[]
+  if (rows.length === 0) return NextResponse.json({ items: [], nextDueAt })
 
-  const flashcardIds = cards.map((card) => card.ref_id)
-  const { data: flashcards } = await supabase
-    .from("flashcards")
-    .select("id, type, front, back, patterns(name)")
-    .in("id", flashcardIds)
-  const byId = new Map((flashcards ?? []).map((f) => [f.id, f]))
-
-  const items = cards
+  const items = rows
     .map((card) => {
-      const flashcard = byId.get(card.ref_id)
-      if (!flashcard) return null
-      const pattern = flashcard.patterns as unknown as { name: string } | null
+      const unit = card.knowledge_units
+      if (!unit) return null
+      const competency = unit.competencies
+      const track = competency?.tracks ?? null
       return {
         cardId: card.id,
-        type: flashcard.type,
-        front: flashcard.front,
-        back: flashcard.back,
-        patternName: pattern?.name ?? null,
+        type: unit.type,
+        front: unit.front,
+        back: unit.back,
+        trackName: track?.name ?? null,
+        trackSlug: track?.slug ?? "other",
+        competencyName: competency?.name ?? null,
         fsrsState: card.fsrs_state ?? null,
       }
     })
-    .filter(Boolean)
+    .filter((item): item is NonNullable<typeof item> => item !== null)
 
-  return NextResponse.json({ items, nextDueAt })
+  // Interleave by track: round-robin across per-track queues (each already in
+  // most-overdue order) so the session spreads across the whole graph.
+  const byTrack = new Map<string, typeof items>()
+  for (const item of items) {
+    const queue = byTrack.get(item.trackSlug) ?? []
+    queue.push(item)
+    byTrack.set(item.trackSlug, queue)
+  }
+  const queues = [...byTrack.values()]
+  const interleaved: typeof items = []
+  let added = true
+  while (added) {
+    added = false
+    for (const queue of queues) {
+      const next = queue.shift()
+      if (next) {
+        interleaved.push(next)
+        added = true
+      }
+    }
+  }
+
+  return NextResponse.json({ items: interleaved, nextDueAt })
 }

@@ -20,9 +20,10 @@ export interface ErrorEntry {
   tag: string | null
   detail: string | null
   createdAt: string
-  problemSlug: string | null
-  problemTitle: string | null
-  patternName: string | null
+  exerciseSlug: string | null
+  exerciseTitle: string | null
+  competencyName: string | null
+  trackName: string | null
 }
 
 interface ClassMeta {
@@ -188,16 +189,18 @@ export function ErrorsBoard({ errors }: { errors: ErrorEntry[] }) {
                           <span className="text-xs text-muted-foreground">{relativeTime(error.createdAt, now)}</span>
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                          {error.problemSlug ? (
-                            <Link href={`/solve/${error.problemSlug}`} className="text-sm font-medium hover:text-primary">
-                              {error.problemTitle}
+                          {error.exerciseSlug ? (
+                            <Link href={`/solve/${error.exerciseSlug}`} className="text-sm font-medium hover:text-primary">
+                              {error.exerciseTitle}
                             </Link>
                           ) : (
-                            <span className="text-sm font-medium text-muted-foreground">General</span>
+                            <span className="text-sm font-medium text-muted-foreground">
+                              {error.competencyName ?? "General"}
+                            </span>
                           )}
-                          {error.patternName ? (
+                          {error.trackName ? (
                             <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
-                              {error.patternName}
+                              {error.trackName}
                             </span>
                           ) : null}
                         </div>

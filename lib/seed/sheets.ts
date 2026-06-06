@@ -1,4 +1,5 @@
-import type { Difficulty, Problem, Sheet } from "@/lib/types"
+import type { Difficulty } from "@/lib/types"
+import type { Problem, Sheet } from "./legacy"
 
 /**
  * The full NeetCode 150 catalog, each problem mapped to its primary pattern.

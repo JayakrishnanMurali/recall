@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server"
 import { createSupabaseServiceClient } from "@/lib/supabase/server"
 
+/**
+ * The clipboard-grader verdict shapes (PRD v3 §04). Recall never calls an LLM —
+ * the client copies a strict judge prompt, the user pastes the JSON verdict back,
+ * and this route records it as evidence and feeds the Error Engine.
+ */
 type ApproachBody = {
   kind: "approach"
   text: string
@@ -17,18 +22,35 @@ type ComplexityBody = {
   actualTime?: string
   actualSpace?: string
 }
+type GradeBody = {
+  // design-prompt | machine-coding | explain | behavioral all grade through here.
+  kind: "design" | "explanation" | "story"
+  scores: Record<string, number>
+  verdict: "no-hire" | "lean-no" | "lean-hire" | "hire" | "strong-hire"
+  biggestGap?: string
+  /** The graded answer text — recorded on the attempt payload. */
+  answer?: string
+}
+
+type ValidateBody = ApproachBody | ComplexityBody | GradeBody
+
+/** A verdict at or below this bar is a gap worth logging to the Error Engine. */
+const WEAK_VERDICTS = new Set(["no-hire", "lean-no", "lean-hire"])
 
 /**
- * POST /api/validate/[slug] — records an approach or complexity verdict from the
- * clipboard loop (PRD §05). Unsound approaches log a conceptual error; wrong
- * complexity claims log a complexity-miss with claimed-vs-actual.
+ * POST /api/validate/[slug] — record a clipboard-grader verdict against the
+ * exercise identified by `slug`. By kind it writes to approaches /
+ * complexity_checks / design_grades and logs a cross-track error (concept |
+ * complexity-miss | design-gap | story-gap) when the verdict is weak.
+ *
+ * Dynamic route params are async Promises in this Next.js — await them.
  */
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params
-  let body: ApproachBody | ComplexityBody
+  let body: ValidateBody
   try {
     body = await request.json()
   } catch {
@@ -36,17 +58,22 @@ export async function POST(
   }
 
   const supabase = createSupabaseServiceClient()
-  const { data: problemRow } = await supabase
-    .from("problems")
-    .select("id")
-    .eq("lc_slug", slug)
+  const { data: exercise } = await supabase
+    .from("exercises")
+    .select("id, competency_id")
+    .eq("slug", slug)
     .maybeSingle()
-  if (!problemRow) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 })
-  const problemId = problemRow.id
+  if (!exercise) {
+    return NextResponse.json({ error: "EXERCISE_NOT_FOUND" }, { status: 404 })
+  }
+  const exerciseId = exercise.id
+
+  // The Error Engine logs against the track when known.
+  const trackId = await resolveTrackId(supabase, exercise.competency_id)
 
   if (body.kind === "approach") {
     await supabase.from("approaches").insert({
-      problem_id: problemId,
+      exercise_id: exerciseId,
       text: body.text ?? "",
       invariant: body.invariant ?? "",
       validated: body.sound,
@@ -54,7 +81,8 @@ export async function POST(
     })
     if (!body.sound) {
       await supabase.from("errors").insert({
-        problem_id: problemId,
+        track_id: trackId,
+        exercise_id: exerciseId,
         class: "concept",
         tag: "approach-unsound",
         detail: body.gap || "Approach judged unsound by validation.",
@@ -66,7 +94,7 @@ export async function POST(
   if (body.kind === "complexity") {
     const ok = body.timeOk && body.spaceOk
     await supabase.from("complexity_checks").insert({
-      problem_id: problemId,
+      exercise_id: exerciseId,
       claimed_time: body.claimedTime,
       claimed_space: body.claimedSpace,
       actual_time: body.actualTime ?? null,
@@ -76,7 +104,8 @@ export async function POST(
     if (!ok) {
       const detail = `Claimed time=${body.claimedTime} space=${body.claimedSpace}; actual time=${body.actualTime ?? "?"} space=${body.actualSpace ?? "?"}.`
       await supabase.from("errors").insert({
-        problem_id: problemId,
+        track_id: trackId,
+        exercise_id: exerciseId,
         class: "complexity-miss",
         tag: "complexity-miss",
         detail,
@@ -85,5 +114,56 @@ export async function POST(
     return NextResponse.json({ ok: true, conceptualMiss: !ok })
   }
 
+  if (body.kind === "design" || body.kind === "explanation" || body.kind === "story") {
+    // A graded subjective answer is an attempt with verdict 'Graded'; the
+    // dimension scores + verdict + biggest gap live in design_grades.
+    const { data: attempt } = await supabase
+      .from("attempts")
+      .insert({
+        exercise_id: exerciseId,
+        payload: body.answer ? { answer: body.answer } : {},
+        verdict: "Graded",
+      })
+      .select("id")
+      .single()
+
+    await supabase.from("design_grades").insert({
+      attempt_id: attempt?.id ?? null,
+      scores: body.scores ?? {},
+      verdict: body.verdict,
+      biggest_gap: body.biggestGap ?? null,
+    })
+
+    const weak = WEAK_VERDICTS.has(body.verdict)
+    if (weak) {
+      const errorClass = body.kind === "story" ? "story-gap" : "design-gap"
+      await supabase.from("errors").insert({
+        track_id: trackId,
+        exercise_id: exerciseId,
+        attempt_id: attempt?.id ?? null,
+        class: errorClass,
+        tag: errorClass,
+        detail: body.biggestGap || `${body.verdict} on ${body.kind} grade.`,
+      })
+    }
+    return NextResponse.json({ ok: true, attemptId: attempt?.id ?? null, weak })
+  }
+
   return NextResponse.json({ error: "BAD_KIND" }, { status: 400 })
+}
+
+type ServiceClient = ReturnType<typeof createSupabaseServiceClient>
+
+/** competency → track id, for tagging Error Engine rows by track. */
+async function resolveTrackId(
+  supabase: ServiceClient,
+  competencyId: string | null,
+): Promise<string | null> {
+  if (!competencyId) return null
+  const { data } = await supabase
+    .from("competencies")
+    .select("track_id")
+    .eq("id", competencyId)
+    .maybeSingle()
+  return data?.track_id ?? null
 }

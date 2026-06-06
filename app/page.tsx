@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { toast } from "sonner"
-import { Check, ChevronRight, Circle, SkipForward, Clock, Zap } from "lucide-react"
+import { Check, ChevronRight, Circle, SkipForward, Clock } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
@@ -17,9 +17,19 @@ import { cn } from "@/lib/utils"
 
 const reasonLabel: Record<TodaySessionItem["reason"], string> = {
   review: "REVIEW",
-  new: "NEW",
+  learn: "LEARN",
   weak: "WEAK",
-  flashcard: "FLASH",
+  practice: "PRACTICE",
+  longform: "LONG",
+}
+
+/** Where a session item opens, by what it is. */
+function itemHref(item: TodaySessionItem): string {
+  if (item.kind === "review") return "/review"
+  if (item.kind === "mock") return "/mocks"
+  if (item.kind === "lesson") return `/tracks/${item.trackSlug}?competency=${item.exerciseSlug ?? ""}`
+  if (item.exerciseSlug) return `/solve/${item.exerciseSlug}`
+  return `/tracks/${item.trackSlug}`
 }
 
 function StatusIcon({ status }: { status: TodaySessionItem["status"] }) {
@@ -42,7 +52,6 @@ function SessionRow({
   busy: boolean
 }) {
   const resolved = item.status === "solved" || item.status === "skipped"
-  const href = item.problemSlug ? `/solve/${item.problemSlug}` : "/review"
   return (
     <div
       className={cn(
@@ -54,17 +63,16 @@ function SessionRow({
       <Badge
         variant="outline"
         className={cn(
-          "w-16 justify-center font-mono text-[10px] tracking-wider",
-          item.reason === "flashcard" && "border-info/40 text-info",
+          "w-20 justify-center font-mono text-[10px] tracking-wider",
           item.reason === "review" && "border-primary/40 text-primary",
           item.reason === "weak" && "border-warning/40 text-warning",
+          item.reason === "learn" && "border-info/40 text-info",
         )}
       >
-        {item.reason === "flashcard" ? <Zap className="mr-1 size-3" aria-hidden /> : null}
         {reasonLabel[item.reason]}
       </Badge>
       <Link
-        href={href}
+        href={itemHref(item)}
         className={cn(
           "flex-1 truncate text-sm hover:text-primary",
           resolved && "text-muted-foreground line-through decoration-muted-foreground/60",
@@ -72,15 +80,11 @@ function SessionRow({
       >
         {item.title}
       </Link>
-      {item.patternName ? (
-        <span className="hidden text-xs text-muted-foreground lg:inline">
-          {item.patternName}
-        </span>
-      ) : null}
-      <span className="hidden w-40 truncate text-right font-mono text-[11px] text-muted-foreground md:inline">
-        {item.note}
+      <span className="hidden text-xs text-muted-foreground lg:inline">{item.trackSlug}</span>
+      <span className="w-12 shrink-0 text-right font-mono text-[11px] text-muted-foreground">
+        ~{item.estimateMinutes}m
       </span>
-      {!resolved ? (
+      {!resolved && item.kind !== "review" ? (
         <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={onDefer} disabled={busy}>
             <Clock className="size-3.5" aria-hidden /> Defer
@@ -102,16 +106,16 @@ export default function TodayPage() {
   const total = data?.total ?? 0
   const completed = data?.completedCount ?? 0
   const progressValue = total > 0 ? Math.round((completed / total) * 100) : 0
+  const minutesBudget = data?.minutesBudget ?? 0
+  const plannedMinutes = items.reduce((sum, item) => sum + item.estimateMinutes, 0)
 
-  const counts = items.reduce<Record<string, number>>((acc, item) => {
-    acc[item.reason] = (acc[item.reason] ?? 0) + 1
-    return acc
-  }, {})
+  // "Why tonight?" — the single highest-leverage reason from the queue.
+  const weak = items.find((item) => item.reason === "weak")
+  const learn = items.find((item) => item.reason === "learn")
   const whyParts = [
-    counts.review ? `${counts.review} due` : null,
-    counts.new ? `${counts.new} new` : null,
-    counts.weak ? `${counts.weak} weak` : null,
-    counts.flashcard ? `${counts.flashcard} flashcard` : null,
+    items.some((item) => item.reason === "review") ? "retention due" : null,
+    learn ? learn.note.replace(/^learn · /, "phase: ") : null,
+    weak ? weak.note.replace(/^weak · /, "weakest weighted gap: ") : null,
   ].filter(Boolean)
 
   function runAction(itemId: string, kind: "skip" | "defer") {
@@ -128,11 +132,11 @@ export default function TodayPage() {
   return (
     <PageContainer
       title="Today"
-      description="Your interleaved session: due reviews, new problems, and weak-pattern reinforcement."
+      description="Exactly what to study tonight — sized to your minutes, ordered by what moves a target company's readiness."
       actions={
         <div className="flex items-center gap-3">
           <span className="font-mono text-sm text-muted-foreground">
-            {completed} of {total} done
+            ~{plannedMinutes}/{minutesBudget} min · {completed} of {total} done
           </span>
           <Progress value={progressValue} className="w-28" />
         </div>
@@ -141,7 +145,9 @@ export default function TodayPage() {
       <Card className="overflow-hidden py-0">
         {items.length === 0 ? (
           <div className="px-4 py-10 text-center text-sm text-muted-foreground">
-            {isLoading ? "Composing today's session…" : "No items yet. Add problems to your active sheet."}
+            {isLoading
+              ? "Composing tonight's session…"
+              : "Nothing queued. Set your goal, targets, and capacity in Settings to generate a plan."}
           </div>
         ) : (
           <div className="divide-y divide-border">
@@ -158,7 +164,7 @@ export default function TodayPage() {
         )}
         {whyParts.length > 0 ? (
           <div className="border-t border-border bg-elevated/50 px-4 py-2.5 font-mono text-[11px] text-muted-foreground">
-            why this session? · {whyParts.join(" · ")}
+            why tonight? · {whyParts.join(" · ")}
             {data?.status === "complete" ? " · ✓ complete" : ""}
           </div>
         ) : null}

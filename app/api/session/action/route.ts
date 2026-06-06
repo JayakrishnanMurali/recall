@@ -40,14 +40,20 @@ export async function POST(request: Request) {
       item.id === body.itemId ? { ...item, status: "skipped" as const } : item,
     )
     // Log the knowledge gap (Error Engine, conceptual class).
-    if (target.problemId) {
-      await supabase.from("errors").insert({
-        problem_id: target.problemId,
-        class: "concept",
-        tag: "knowledge-gap",
-        detail: "Skipped in the daily session; didn't know the approach.",
-      })
-    }
+    const exerciseId =
+      target.kind === "exercise" || target.kind === "drill" ? target.refId : null
+    const { data: track } = await supabase
+      .from("tracks")
+      .select("id")
+      .eq("slug", target.trackSlug)
+      .maybeSingle()
+    await supabase.from("errors").insert({
+      track_id: track?.id ?? null,
+      exercise_id: exerciseId,
+      class: "concept",
+      tag: "knowledge-gap",
+      detail: "Skipped in the daily session; didn't know the approach.",
+    })
   } else {
     // Defer: move to the end, keep it pending, flag the note.
     const rest = items.filter((item) => item.id !== body.itemId)
