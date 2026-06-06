@@ -179,7 +179,11 @@ export default function MocksPage() {
               <button
                 key={option.value}
                 type="button"
-                onClick={() => setType(option.value)}
+                onClick={() => {
+                  setType(option.value)
+                  // Suggest the round's usual length; the dropdown stays editable.
+                  setMinutes(option.minutes)
+                }}
                 className={cn(
                   "group flex flex-col gap-2.5 rounded-2xl border p-4 text-left transition-colors",
                   active
@@ -197,9 +201,6 @@ export default function MocksPage() {
                 </span>
                 <span className="text-sm font-semibold leading-tight">{option.label}</span>
                 <span className="text-xs leading-snug text-muted-foreground">{option.blurb}</span>
-                <span className="mt-auto flex items-center gap-1 font-mono text-[10px] text-muted-foreground">
-                  <Clock className="size-3" aria-hidden /> {option.minutes} min
-                </span>
               </button>
             )
           })}

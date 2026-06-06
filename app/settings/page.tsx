@@ -227,11 +227,18 @@ export default function SettingsPage() {
     try {
       const res = await fetch("/api/reset", { method: "POST" })
       if (!res.ok) throw new Error()
-      toast.success("Progress wiped. Starting fresh.")
+      // Also clear the locally-cached settings (zustand/localStorage), or goal,
+      // targets, and capacity would reappear on reload and re-sync to the server.
+      store.reset()
+      // A fresh slate still needs a horizon — default the goal to 6 months out.
+      const goal = new Date()
+      goal.setMonth(goal.getMonth() + 6)
+      store.update({ goalDate: goal.toISOString().slice(0, 10) })
+      toast.success("Cleared everything. Starting fresh.")
       setConfirmProgress(false)
-      setTimeout(() => window.location.assign("/"), 600)
+      setTimeout(() => window.location.assign("/"), 400)
     } catch {
-      toast.error("Couldn't reset progress. Try again.")
+      toast.error("Couldn't reset. Try again.")
       setResetting(false)
     }
   }
@@ -592,17 +599,17 @@ export default function SettingsPage() {
               description="Destructive actions. These can't be undone."
               destructive
             >
-              <Field label="Reset settings" hint="Restore every setting to its default.">
+              <Field label="Reset settings" hint="Restore every setting to its default. Progress untouched.">
                 <Button variant="outline" size="sm" onClick={() => setConfirmSettings(true)}>
                   Reset settings
                 </Button>
               </Field>
               <Field
-                label="Reset progress"
-                hint="Wipe all attempts, cards, errors, and sessions; reset every card's schedule."
+                label="Reset everything"
+                hint="Full clean slate: attempts, mocks, reviews, your plan, and settings."
               >
                 <Button variant="destructive" size="sm" onClick={() => setConfirmProgress(true)}>
-                  Reset progress
+                  Reset everything
                 </Button>
               </Field>
             </Panel>
@@ -638,11 +645,11 @@ export default function SettingsPage() {
       <Dialog open={confirmProgress} onOpenChange={(open) => !resetting && setConfirmProgress(open)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Reset all progress?</DialogTitle>
+            <DialogTitle>Reset everything?</DialogTitle>
             <DialogDescription>
-              This wipes every attempt, error, and session, and resets every review card&apos;s
-              schedule. The competency graph and your LeetCode connection stay. This can&apos;t be
-              undone.
+              A complete clean slate: every attempt, mock, error, and session; your review
+              schedule; your 6-month plan; and your settings (goal, targets, capacity). The
+              competency catalog and your LeetCode connection stay. This can&apos;t be undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

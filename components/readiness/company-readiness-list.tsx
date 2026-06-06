@@ -1,8 +1,10 @@
 "use client"
 
 import Link from "next/link"
+import { ChevronRight } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
+import { trackLabel } from "@/lib/tracks/labels"
 import type { CompanyBand } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -32,60 +34,60 @@ const BAND_META: Record<CompanyBand, { label: string; badge: string; bar: string
   },
 }
 
-/** Track slug → readable label for the blocker line. */
-function blockerLabel(blocker: string): string {
-  return blocker
-    .split("-")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ")
-}
-
 /**
- * COMPANY READINESS — the dashboard centerpiece (PRD v3 §10). Each target is a
- * compact tile in a responsive grid: band chip, big score, a band-toned bar, and
- * the single weighted gap holding it down. Sorted by score upstream.
+ * COMPANY READINESS — the dashboard centerpiece (PRD v3 §10). A full-width
+ * leaderboard: one row per target (score · name · band · bar · blocker), sorted
+ * by score. Single column so the layout always fills regardless of how many
+ * targets you have. Each row links to the company detail.
  */
 export function CompanyReadinessList({ companies }: { companies: CompanyReadinessRow[] }) {
   if (companies.length === 0) {
     return (
-      <div className="rounded-2xl border border-border bg-card py-12 text-center text-sm text-muted-foreground ring-1 ring-foreground/10">
+      <div className="rounded-2xl border border-dashed border-border bg-card py-12 text-center text-sm text-muted-foreground">
         No target companies yet. Pick targets in Settings.
       </div>
     )
   }
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {companies.map((company) => {
+    <div className="overflow-hidden rounded-2xl border border-border ring-1 ring-foreground/10">
+      {companies.map((company, i) => {
         const meta = BAND_META[company.band]
         return (
           <Link
             key={company.slug}
             href={`/companies/${company.slug}`}
-            className="group flex flex-col gap-3 rounded-xl border border-border bg-card p-4 ring-1 ring-foreground/10 transition-colors hover:border-primary/40"
+            className={cn(
+              "group flex items-center gap-4 bg-card px-4 py-3.5 transition-colors hover:bg-accent/40",
+              i > 0 && "border-t border-border",
+            )}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <span className="block truncate text-sm font-medium">{company.name}</span>
+            <span className="w-9 shrink-0 text-center font-mono text-2xl font-semibold leading-none tabular-nums">
+              {company.score}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="truncate text-sm font-medium">{company.name}</span>
                 <Badge
                   variant="outline"
-                  className={cn("mt-1 font-mono text-[10px] uppercase tracking-wide", meta.badge)}
+                  className={cn("font-mono text-[10px] uppercase tracking-wide", meta.badge)}
                 >
                   {meta.label}
                 </Badge>
+                <span className="ml-auto truncate text-xs text-muted-foreground">
+                  {company.blocker ? `gap: ${trackLabel(company.blocker)}` : "no blocking gate"}
+                </span>
               </div>
-              <span className="shrink-0 font-mono text-3xl font-semibold leading-none tabular-nums">
-                {company.score}
-              </span>
+              <Progress
+                value={company.score}
+                aria-label={`${company.score} of 100`}
+                className={cn("mt-2 h-1.5", meta.bar)}
+              />
             </div>
-            <Progress
-              value={company.score}
-              aria-label={`${company.score} of 100`}
-              className={cn("h-1.5", meta.bar)}
+            <ChevronRight
+              className="size-4 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-foreground"
+              aria-hidden
             />
-            <p className="truncate text-xs text-muted-foreground">
-              {company.blocker ? `Blocker: ${blockerLabel(company.blocker)} gap` : "No blocking gate"}
-            </p>
           </Link>
         )
       })}
