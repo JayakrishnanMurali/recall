@@ -13,8 +13,19 @@ export async function GET(request: Request) {
 
   if (code) {
     const supabase = await createSupabaseServerClient()
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code)
     if (!error) {
+      // Optional lockdown: if ALLOWED_EMAILS is set, only those addresses may in.
+      // (GitHub OAuth auto-creates users, so this keeps the app to its owner.)
+      const allowed = (process.env.ALLOWED_EMAILS ?? "")
+        .split(",")
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+      const email = data.user?.email?.toLowerCase()
+      if (allowed.length && (!email || !allowed.includes(email))) {
+        await supabase.auth.signOut()
+        return NextResponse.redirect(`${origin}/login?error=not-allowed`)
+      }
       const target = next.startsWith("/") ? next : "/"
       return NextResponse.redirect(`${origin}${target}`)
     }
