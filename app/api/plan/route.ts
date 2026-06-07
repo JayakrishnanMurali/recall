@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { getServerSettings } from "@/lib/settings/server"
 import { generatePlan } from "@/lib/plan/generate"
 import { assessReachability } from "@/lib/plan/feasibility"
@@ -11,7 +11,7 @@ import type { PlanPhase } from "@/lib/types"
  * honest per-target reachability assessment (PRD v3 §08).
  */
 export async function GET() {
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const { data: plan } = await supabase
     .from("plan")
     .select("id, goal_date, targets")
@@ -60,7 +60,7 @@ export async function GET() {
  * and the Plan page's "regenerate"). Body: { goalDate, targets }.
  */
 export async function POST(request: Request) {
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const body = (await request.json()) as { goalDate?: string; targets?: string[] }
   if (!body.goalDate) {
     return NextResponse.json({ error: "GOAL_DATE_REQUIRED" }, { status: 400 })
@@ -71,10 +71,7 @@ export async function POST(request: Request) {
     targets: body.targets ?? [],
     perTrackConfig,
   })
-  // Reflect the chosen targets on the companies table.
-  if (plan.targets.length) {
-    await supabase.from("companies").update({ is_target: false }).neq("slug", "__none__")
-    await supabase.from("companies").update({ is_target: true }).in("slug", plan.targets)
-  }
+  // Targets are per-user (settings.targetCompanySlugs + this plan's `targets`);
+  // we no longer mirror onto the global companies.is_target catalog flag.
   return NextResponse.json({ plan })
 }

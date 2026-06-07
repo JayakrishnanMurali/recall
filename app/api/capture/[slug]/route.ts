@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { getServerSettings } from "@/lib/settings/server"
 import { scheduleProblemCard } from "@/lib/exercise/problem-card"
 import type { RecallGradeLabel } from "@/lib/fsrs/scheduler"
@@ -39,7 +39,7 @@ export async function POST(
     return NextResponse.json({ error: "INVALID_GRADE" }, { status: 400 })
   }
 
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const { targetRetention } = await getServerSettings(supabase)
 
   const { data: exercise } = await supabase

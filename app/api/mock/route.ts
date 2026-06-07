@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { pickMockPlan } from "@/lib/mock/plan"
 import type { MockType } from "@/lib/types"
 
@@ -20,7 +20,7 @@ interface MockRow {
  * its type, optional target company, schedule, and recorded outcome.
  */
 export async function GET() {
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const { data: mocks } = await supabase
     .from("mocks")
     .select("id, type, scheduled_at, outcome, notes, created_at, companies(slug, name)")
@@ -64,7 +64,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "BAD_REQUEST" }, { status: 400 })
   }
 
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
 
   let companyId: string | null = null
   if (body.companySlug) {

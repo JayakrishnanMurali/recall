@@ -1,5 +1,5 @@
 import { ExerciseWorkbench } from "@/components/solve/exercise-workbench"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { loadWorkbenchExercise } from "@/lib/exercise/load"
 
 /**
@@ -17,7 +17,7 @@ export default async function SolvePage({
   params: Promise<{ slug: string }>
 }) {
   const { slug } = await params
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const { exercise, context } = await loadWorkbenchExercise(supabase, slug)
   return <ExerciseWorkbench exercise={exercise} context={context} />
 }

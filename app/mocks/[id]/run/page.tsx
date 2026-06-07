@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { loadWorkbenchExercise } from "@/lib/exercise/load"
 import { MockRunner, type MockQuestion } from "@/components/mock/mock-runner"
 import type { MockType } from "@/lib/types"
@@ -23,7 +23,7 @@ export default async function MockRunPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
 
   const { data: mock } = await supabase
     .from("mocks")

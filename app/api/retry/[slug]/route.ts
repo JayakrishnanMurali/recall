@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { getServerSettings } from "@/lib/settings/server"
 import { scheduleProblemCard } from "@/lib/exercise/problem-card"
 
@@ -14,7 +14,7 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const { targetRetention } = await getServerSettings(supabase)
   const { data: exercise } = await supabase
     .from("exercises")

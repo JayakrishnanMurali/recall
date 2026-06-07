@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { composeSession, type ComposedItem } from "@/lib/session/compose"
 
 function todayString(): string {
@@ -21,7 +21,7 @@ function isWeekendToday(): boolean {
  * the highest-signal extra. Extras carry a `bonus` flag and re-open the session.
  */
 export async function POST() {
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const today = todayString()
 
   const { data: session } = await supabase

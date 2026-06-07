@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { getServerSettings } from "@/lib/settings/server"
 import { reviewCard, type RecallGradeLabel } from "@/lib/fsrs/scheduler"
 
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "BAD_REQUEST" }, { status: 400 })
   }
 
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const { data: card } = await supabase
     .from("cards")
     .select("fsrs_state")

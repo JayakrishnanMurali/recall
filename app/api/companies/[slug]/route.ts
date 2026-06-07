@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { computeReadiness } from "@/lib/readiness"
 import type { CompanyRound } from "@/lib/types"
 
@@ -14,7 +14,7 @@ export async function GET(
   { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
 
   const { data: company } = await supabase
     .from("companies")
@@ -100,7 +100,8 @@ export async function GET(
   return NextResponse.json({
     slug: company.slug,
     name: company.name,
-    isTarget: company.is_target,
+    // perCompany only contains the user's targets, so presence == targeted.
+    isTarget: Boolean(companyReadiness),
     execution: company.execution,
     loop: (company.loop ?? []) as CompanyRound[],
     score,
@@ -130,7 +131,7 @@ export async function POST(
     return NextResponse.json({ error: "BAD_REQUEST" }, { status: 400 })
   }
 
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const { error } = await supabase
     .from("companies")
     .update({ execution: body.execution })

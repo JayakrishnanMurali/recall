@@ -22,6 +22,7 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
 import { useAuthStore } from "@/lib/stores/auth-store"
+import { SidebarUser } from "./sidebar-user"
 import { cn } from "@/lib/utils"
 
 // v3 rail (PRD v3 §05/§11): the daily loop, the plan, the tracks, and the
@@ -109,7 +110,7 @@ export function AppSidebar() {
         */}
       </SidebarContent>
 
-      <SidebarFooter className="px-3 py-4">
+      <SidebarFooter className="gap-3 px-3 py-4">
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span
             className={cn(
@@ -122,6 +123,7 @@ export function AppSidebar() {
             {leetcodeValid ? "live" : "session expired"}
           </span>
         </div>
+        <SidebarUser />
       </SidebarFooter>
     </Sidebar>
   )

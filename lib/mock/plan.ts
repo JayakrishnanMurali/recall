@@ -1,8 +1,8 @@
 import "server-only"
-import type { createSupabaseServiceClient } from "@/lib/supabase/server"
+import type { createSupabaseServerClient } from "@/lib/supabase/server"
 import type { ExerciseKind, MockType } from "@/lib/types"
 
-type SupabaseClient = ReturnType<typeof createSupabaseServiceClient>
+type SupabaseClient = Awaited<ReturnType<typeof createSupabaseServerClient>>
 
 export interface MockPlanItem {
   slug: string

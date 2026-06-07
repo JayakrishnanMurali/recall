@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { computeReadiness } from "@/lib/readiness"
+import { getServerSettings } from "@/lib/settings/server"
 
 /**
  * GET /api/companies — the target companies (PRD v3 §07/§10), each carrying its
@@ -8,15 +9,21 @@ import { computeReadiness } from "@/lib/readiness"
  * by score (most-ready first) so the list reads as a leaderboard of reachability.
  */
 export async function GET() {
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
 
-  const [{ data: companies }, readiness] = await Promise.all([
+  const [{ data: companies }, readiness, settings] = await Promise.all([
     supabase
       .from("companies")
       .select("id, slug, name, is_target, execution, loop")
       .order("name"),
     computeReadiness(supabase),
+    getServerSettings(supabase),
   ])
+
+  // Targets are per-user (settings); fall back to seeded is_target defaults.
+  const targetSlugs = settings.targetCompanySlugs ?? []
+  const isTarget = (slug: string, seeded: boolean) =>
+    targetSlugs.length ? targetSlugs.includes(slug) : seeded
 
   const readinessBySlug = new Map(
     readiness.perCompany.map((company) => [company.companySlug, company]),
@@ -29,7 +36,7 @@ export async function GET() {
       return {
         slug: company.slug as string,
         name: company.name as string,
-        isTarget: company.is_target as boolean,
+        isTarget: isTarget(company.slug as string, company.is_target as boolean),
         execution: company.execution as boolean,
         roundCount: loop.length,
         score: score?.score ?? 0,

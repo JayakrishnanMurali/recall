@@ -65,6 +65,7 @@ export async function computeReadiness(
     { data: cards },
     { data: companies },
     { data: approaches },
+    { data: settingsRow },
   ] = await Promise.all([
     supabase.from("tracks").select("id, slug, kind"),
     supabase.from("competencies").select("id, slug, track_id, min_evidence, weight"),
@@ -75,7 +76,15 @@ export async function computeReadiness(
     supabase.from("cards").select("unit_id, last_grade, fsrs_state"),
     supabase.from("companies").select("slug, weights, hard_gates, is_target"),
     supabase.from("approaches").select("validated, predicted_sound"),
+    supabase.from("settings").select("data").maybeSingle(),
   ])
+
+  // Targets are per-user (settings.targetCompanySlugs); fall back to the seeded
+  // companies.is_target defaults before the user has chosen any.
+  const targetSlugs =
+    ((settingsRow?.data as { targetCompanySlugs?: string[] } | null)?.targetCompanySlugs) ?? []
+  const isTargetCompany = (co: { slug: string; is_target: boolean }) =>
+    targetSlugs.length ? targetSlugs.includes(co.slug) : co.is_target
 
   const trackSlugById = new Map((tracks ?? []).map((t) => [t.id as string, t.slug as string]))
   const trackKindBySlug = new Map((tracks ?? []).map((t) => [t.slug as string, t.kind as string]))
@@ -169,7 +178,7 @@ export async function computeReadiness(
 
   // Tier 3: company readiness.
   const perCompany: CompanyReadiness[] = (companies ?? [])
-    .filter((co) => co.is_target)
+    .filter((co) => isTargetCompany(co as { slug: string; is_target: boolean }))
     .map((co) =>
       computeCompanyReadiness(
         {

@@ -1,6 +1,6 @@
 import "server-only"
 import { randomUUID } from "node:crypto"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { applyTrackConfig } from "@/lib/settings/track-focus"
 import type { TrackConfig } from "@/lib/settings/schema"
 import type {
@@ -82,7 +82,7 @@ interface CompetencyRow {
  * Each item carries a one-line "why tonight".
  */
 export async function composeSession(options: ComposeOptions): Promise<ComposedItem[]> {
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const {
     minutesBudget,
     isWeekend,
@@ -116,13 +116,23 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
       .lte("starts_on", date)
       .gte("ends_on", date)
       .maybeSingle(),
-    supabase.from("companies").select("weights, is_target").eq("is_target", true),
-    supabase.from("settings").select("data").eq("id", true).maybeSingle(),
+    supabase.from("companies").select("slug, weights, is_target"),
+    supabase.from("settings").select("data").maybeSingle(),
   ])
 
-  const perTrackConfig =
-    ((settingsRow?.data as { perTrackConfig?: Record<string, TrackConfig> } | null)
-      ?.perTrackConfig) ?? {}
+  const settingsData =
+    (settingsRow?.data as {
+      perTrackConfig?: Record<string, TrackConfig>
+      targetCompanySlugs?: string[]
+    } | null) ?? null
+  const perTrackConfig = settingsData?.perTrackConfig ?? {}
+
+  // Targets are per-user (settings.targetCompanySlugs); fall back to the seeded
+  // companies.is_target defaults before the user has chosen any.
+  const targetSlugs = settingsData?.targetCompanySlugs ?? []
+  const targetCompanies = targetSlugs.length
+    ? (companies ?? []).filter((c) => targetSlugs.includes(c.slug as string))
+    : (companies ?? []).filter((c) => c.is_target)
 
   const trackSlugById = new Map((tracks ?? []).map((t) => [t.id as string, t.slug as string]))
   const trackKindBySlug = new Map((tracks ?? []).map((t) => [t.slug as string, t.kind as string]))
@@ -134,7 +144,7 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
 
   // Target-company track importance steers where effort flows (PRD §08).
   const trackImportance: Record<string, number> = {}
-  for (const co of companies ?? []) {
+  for (const co of targetCompanies) {
     for (const [track, w] of Object.entries((co.weights as Record<string, number>) ?? {})) {
       trackImportance[track] = (trackImportance[track] ?? 0) + Number(w)
     }
@@ -195,35 +205,45 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
   // doesn't admit extra cards every time the page reloads.
   if (introduceNew && !isBonus) {
     const newPerDay = Math.min(12, Math.max(4, Math.round(minutesBudget / 10)))
-    const { data: newCards } = await supabase
+    // Per-user model: a card exists only once the user has started a unit. The
+    // "new pool" is therefore the GLOBAL knowledge units the user has no card for
+    // yet; we lazily create a capped batch (due now) so review grows steadily.
+    const { data: myCards } = await supabase
       .from("cards")
-      .select("id, knowledge_units(competencies(track_id))")
-      .is("due_at", null)
+      .select("unit_id")
       .not("unit_id", "is", null)
-    // Group unscheduled cards by track, then round-robin across focus tracks (in
-    // weight order) so introduction spreads breadth — every active track gets new
-    // cards, with higher-focus tracks (DSA) served first each round — rather than
-    // one track monopolising the day's batch.
+    const carded = new Set((myCards ?? []).map((c) => c.unit_id as string))
+    const { data: units } = await supabase
+      .from("knowledge_units")
+      .select("id, competencies(track_id)")
+    // Group candidate units by track, then round-robin across focus tracks (in
+    // weight order) so introduction spreads breadth — higher-focus tracks (DSA)
+    // first each round — rather than one track monopolising the day's batch.
     const newByTrack = new Map<string, string[]>()
-    for (const c of newCards ?? []) {
-      const unit = c.knowledge_units as unknown as { competencies: { track_id: string } | null } | null
-      const trackSlug = trackSlugById.get(unit?.competencies?.track_id ?? "") ?? ""
+    for (const u of units ?? []) {
+      const unitId = u.id as string
+      if (carded.has(unitId)) continue
+      const comp = u.competencies as unknown as { track_id: string } | null
+      const trackSlug = trackSlugById.get(comp?.track_id ?? "") ?? ""
       if (focusScore(trackSlug) <= 0) continue // skip disabled tracks
       if (!newByTrack.has(trackSlug)) newByTrack.set(trackSlug, [])
-      newByTrack.get(trackSlug)!.push(c.id as string)
+      newByTrack.get(trackSlug)!.push(unitId)
     }
     const trackByFocus = [...newByTrack.keys()].sort((a, b) => focusScore(b) - focusScore(a))
-    const toIntroduce: string[] = []
+    const toCreate: string[] = []
     let round = 0
-    while (toIntroduce.length < newPerDay && trackByFocus.some((t) => (newByTrack.get(t)?.length ?? 0) > round)) {
+    while (toCreate.length < newPerDay && trackByFocus.some((t) => (newByTrack.get(t)?.length ?? 0) > round)) {
       for (const trackSlug of trackByFocus) {
         const bucket = newByTrack.get(trackSlug)!
-        if (bucket[round] && toIntroduce.length < newPerDay) toIntroduce.push(bucket[round])
+        if (bucket[round] && toCreate.length < newPerDay) toCreate.push(bucket[round])
       }
       round += 1
     }
-    if (toIntroduce.length) {
-      await supabase.from("cards").update({ due_at: nowIso }).in("id", toIntroduce)
+    if (toCreate.length) {
+      // user_id defaults to auth.uid(); these units were filtered as not-yet-carded.
+      await supabase
+        .from("cards")
+        .insert(toCreate.map((unitId) => ({ unit_id: unitId, due_at: nowIso })))
     }
   }
 

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { getLeetCodeClient, SessionExpiredError } from "@/lib/leetcode/client"
 import { submitAndAwait } from "@/lib/leetcode/submit"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { getServerSettings } from "@/lib/settings/server"
 import { scheduleProblemCard } from "@/lib/exercise/problem-card"
 
@@ -75,7 +75,7 @@ export async function POST(
     const accepted = verdict.statusMsg === "Accepted"
 
     // Resolve the v3 exercise (DSA exercise slug = LeetCode slug; also try ref).
-    const supabase = createSupabaseServiceClient()
+    const supabase = await createSupabaseServerClient()
     const { data: exercise } = await supabase
       .from("exercises")
       .select("id, competency_id, slug, ref_lc_slug, competencies(track_id)")

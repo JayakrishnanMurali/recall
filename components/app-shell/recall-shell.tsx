@@ -1,5 +1,6 @@
 "use client"
 
+import { usePathname } from "next/navigation"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { AppSidebar } from "./app-sidebar"
 import { Topbar } from "./topbar"
@@ -15,6 +16,12 @@ import { useZenStore } from "@/lib/stores/zen-store"
  */
 export function RecallShell({ children }: { children: React.ReactNode }) {
   const zen = useZenStore((state) => state.zen)
+  const pathname = usePathname()
+
+  // Auth routes (login / magic-link callback) render full-screen, no app chrome.
+  if (pathname === "/login" || pathname.startsWith("/auth")) {
+    return <>{children}</>
+  }
 
   return (
     <SidebarProvider>

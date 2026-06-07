@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 
 interface MockPlanItem {
   slug: string
@@ -18,7 +18,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const { data: mock } = await supabase
     .from("mocks")
     .select("id, type, scheduled_at, outcome, notes, created_at")
@@ -88,7 +88,7 @@ export async function PATCH(
     return NextResponse.json({ error: "NOTHING_TO_UPDATE" }, { status: 400 })
   }
 
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const { error } = await supabase.from("mocks").update(patch).eq("id", id)
   if (error) {
     console.error("mock update failed", error)

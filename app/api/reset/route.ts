@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 
 const ZERO_UUID = "00000000-0000-0000-0000-000000000000"
 
@@ -15,7 +15,7 @@ const ZERO_UUID = "00000000-0000-0000-0000-000000000000"
  * stories/companies) and the encrypted LeetCode session are kept.
  */
 export async function POST() {
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
 
   // ── Progress / evidence (explicit deletes; rows with null attempt_id won't
   //    cascade), then attempts, then standalone tables, then the plan. ────────
@@ -39,37 +39,23 @@ export async function POST() {
     }
   }
 
-  // ── FSRS cards: drop problem re-solve cards; reset knowledge cards to NEW ───
-  const { error: problemCardError } = await supabase
-    .from("cards")
-    .delete()
-    .not("exercise_id", "is", null)
-  if (problemCardError) {
-    console.error("reset: failed deleting problem cards", problemCardError)
-    return NextResponse.json({ error: "RESET_FAILED", table: "cards" }, { status: 500 })
-  }
-  const { error: cardError } = await supabase
-    .from("cards")
-    .update({ fsrs_state: {}, last_grade: null, due_at: null })
-    .not("unit_id", "is", null)
+  // ── FSRS cards: delete them all (per-user). The composer recreates knowledge
+  //    cards lazily on the next session, so a clean delete == a fresh schedule. ─
+  const { error: cardError } = await supabase.from("cards").delete().neq("id", ZERO_UUID)
   if (cardError) {
-    console.error("reset: failed resetting cards", cardError)
+    console.error("reset: failed deleting cards", cardError)
     return NextResponse.json({ error: "RESET_FAILED", table: "cards" }, { status: 500 })
   }
 
-  // ── Settings → defaults: drop the singleton row + clear target flags ───────
-  const { error: settingsError } = await supabase.from("settings").delete().eq("id", true)
+  // ── Settings → defaults: drop the user's settings row. (Targets live in
+  //    settings, so this also clears them — no global companies flag to reset.) ─
+  const { error: settingsError } = await supabase
+    .from("settings")
+    .delete()
+    .neq("user_id", ZERO_UUID)
   if (settingsError) {
     console.error("reset: failed clearing settings", settingsError)
     return NextResponse.json({ error: "RESET_FAILED", table: "settings" }, { status: 500 })
-  }
-  const { error: targetError } = await supabase
-    .from("companies")
-    .update({ is_target: false, execution: false })
-    .neq("slug", "__none__")
-  if (targetError) {
-    console.error("reset: failed clearing company targets", targetError)
-    return NextResponse.json({ error: "RESET_FAILED", table: "companies" }, { status: 500 })
   }
 
   return NextResponse.json({ ok: true })

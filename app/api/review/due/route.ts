@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import type { UnitType } from "@/lib/types"
 
 interface DueRow {
@@ -46,7 +46,7 @@ const CARD_SELECT =
  *    nothing is strictly due yet.
  */
 export async function GET(request: Request) {
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const nowIso = new Date().toISOString()
   const competencySlug = new URL(request.url).searchParams.get("competency")
 

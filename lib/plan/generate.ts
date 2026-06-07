@@ -1,10 +1,10 @@
 import "server-only"
-import type { createSupabaseServiceClient } from "@/lib/supabase/server"
+import type { createSupabaseServerClient } from "@/lib/supabase/server"
 import { applyTrackConfig } from "@/lib/settings/track-focus"
 import type { TrackConfig } from "@/lib/settings/schema"
 import type { Plan, PlanPhase } from "@/lib/types"
 
-type SupabaseClient = ReturnType<typeof createSupabaseServiceClient>
+type SupabaseClient = Awaited<ReturnType<typeof createSupabaseServerClient>>
 
 export interface GeneratePlanInput {
   /** ISO date the 6-month goal lands. */

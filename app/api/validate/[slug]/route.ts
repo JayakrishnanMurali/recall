@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 
 /**
  * The clipboard-grader verdict shapes (PRD v3 §04). Recall never calls an LLM —
@@ -61,7 +61,7 @@ export async function POST(
     return NextResponse.json({ error: "BAD_REQUEST" }, { status: 400 })
   }
 
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const { data: exercise } = await supabase
     .from("exercises")
     .select("id, competency_id")
@@ -158,7 +158,7 @@ export async function POST(
   return NextResponse.json({ error: "BAD_KIND" }, { status: 400 })
 }
 
-type ServiceClient = ReturnType<typeof createSupabaseServiceClient>
+type ServiceClient = Awaited<ReturnType<typeof createSupabaseServerClient>>
 
 /** competency → track id, for tagging Error Engine rows by track. */
 async function resolveTrackId(

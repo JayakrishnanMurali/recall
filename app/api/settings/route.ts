@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { getServerSettings } from "@/lib/settings/server"
 import { mergeSettings } from "@/lib/settings/schema"
 
@@ -11,12 +11,9 @@ import { mergeSettings } from "@/lib/settings/schema"
  * local copy and seeds the row instead (PRD v3 §11).
  */
 export async function GET() {
-  const supabase = createSupabaseServiceClient()
-  const { data } = await supabase
-    .from("settings")
-    .select("data")
-    .eq("id", true)
-    .maybeSingle()
+  const supabase = await createSupabaseServerClient()
+  // RLS scopes this to the signed-in user's single settings row.
+  const { data } = await supabase.from("settings").select("data").maybeSingle()
   return NextResponse.json({ settings: mergeSettings(data?.data), exists: Boolean(data) })
 }
 
@@ -34,33 +31,26 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: "BAD_REQUEST" }, { status: 400 })
   }
 
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 })
+
   const current = await getServerSettings(supabase)
   const next = mergeSettings({ ...current, ...(patch as object) })
 
   const { error } = await supabase
     .from("settings")
-    .upsert({ id: true, data: next }, { onConflict: "id" })
+    .upsert({ user_id: user.id, data: next }, { onConflict: "user_id" })
   if (error) {
     console.error("settings upsert failed", error)
     return NextResponse.json({ error: "UPDATE_FAILED" }, { status: 500 })
   }
 
-  // Mirror the chosen targets onto companies.is_target so the readiness/company
-  // views reflect a target change immediately — without waiting for a full plan
-  // regeneration (which is only needed to re-weight the plan's phases).
-  const targetsChanged =
-    JSON.stringify([...current.targetCompanySlugs].sort()) !==
-    JSON.stringify([...next.targetCompanySlugs].sort())
-  if (targetsChanged) {
-    await supabase.from("companies").update({ is_target: false }).neq("slug", "__none__")
-    if (next.targetCompanySlugs.length) {
-      await supabase
-        .from("companies")
-        .update({ is_target: true })
-        .in("slug", next.targetCompanySlugs)
-    }
-  }
-
+  // Targets are PER-USER and live in settings.targetCompanySlugs — readiness and
+  // the composer read them from here. (We no longer mirror onto the global
+  // companies.is_target flag: it's a shared catalog row, and RLS makes it
+  // read-only to users.)
   return NextResponse.json({ settings: next })
 }

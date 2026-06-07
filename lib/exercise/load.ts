@@ -1,12 +1,12 @@
 import "server-only"
-import type { createSupabaseServiceClient } from "@/lib/supabase/server"
+import type { createSupabaseServerClient } from "@/lib/supabase/server"
 import type {
   WorkbenchContext,
   WorkbenchExercise,
 } from "@/components/solve/exercise-workbench"
 import type { Difficulty, ExerciseKind } from "@/lib/types"
 
-type SupabaseClient = ReturnType<typeof createSupabaseServiceClient>
+type SupabaseClient = Awaited<ReturnType<typeof createSupabaseServerClient>>
 
 function humanize(slug: string): string {
   return slug

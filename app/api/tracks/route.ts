@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 
 /**
  * GET /api/tracks — the 11 tracks (PRD v3 §05) with their competency counts, for
@@ -8,7 +8,7 @@ import { createSupabaseServiceClient } from "@/lib/supabase/server"
  * just the catalog spine (track metadata + how many competencies each holds).
  */
 export async function GET() {
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
 
   const [{ data: tracks }, { data: competencies }] = await Promise.all([
     supabase

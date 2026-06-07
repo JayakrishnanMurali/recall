@@ -115,23 +115,9 @@ async function main() {
   const { data: unitDb } = await supabase.from("knowledge_units").select("id")
   console.log(`knowledge_units: ${unitDb?.length}`)
 
-  // ── Cards: one NEW (unscheduled) FSRS card per unit. due_at = null means "not
-  // yet introduced" — the session engine introduces a capped batch into review
-  // each day (see lib/session/compose.ts), so a fresh DB starts with an empty
-  // review queue instead of every card due at once. ignoreDuplicates preserves
-  // any existing schedule.
-  const cardRows = (unitDb ?? []).map((u) => ({
-    unit_id: u.id as string,
-    due_at: null,
-    fsrs_state: {},
-  }))
-  if (cardRows.length) {
-    must(
-      "cards",
-      (await supabase.from("cards").upsert(cardRows, { onConflict: "unit_id", ignoreDuplicates: true })).error,
-    )
-  }
-  console.log(`cards: ${cardRows.length} ensured`)
+  // Cards are NO LONGER seeded: with per-user RLS, FSRS state is per user. The
+  // session composer creates each user's cards lazily from knowledge_units the
+  // first time it introduces a unit into their schedule (lib/session/compose.ts).
 
   // ── Exercises ───────────────────────────────────────────────────────────────
   const exerciseRows = seedTracks.flatMap((t) =>
@@ -153,26 +139,9 @@ async function main() {
   must("exercises", (await supabase.from("exercises").upsert(exerciseRows, { onConflict: "slug" })).error)
   console.log(`exercises: ${exerciseRows.length}`)
 
-  // ── Stories (insert-if-missing by title; user-owned thereafter) ─────────────
-  const { data: existingStories } = await supabase.from("stories").select("title")
-  const haveStory = new Set((existingStories ?? []).map((s) => s.title))
-  const storyRows = seedTracks.flatMap((t) =>
-    t.competencies.flatMap((c) =>
-      (c.stories ?? [])
-        .filter((s) => !haveStory.has(s.title))
-        .map((s) => ({
-          competency_id: compId.get(c.slug) ?? null,
-          title: s.title,
-          themes: s.themes,
-          situation: s.situation ?? "",
-          task: s.task ?? "",
-          action: s.action ?? "",
-          result: s.result ?? "",
-        })),
-    ),
-  )
-  if (storyRows.length) must("stories", (await supabase.from("stories").insert(storyRows)).error)
-  console.log(`stories: ${storyRows.length} inserted`)
+  // Stories are NO LONGER seeded: with per-user RLS, a story (the user's authored
+  // STAR answer) belongs to a user, and the service-role seed has no auth.uid().
+  // Behavioral story scaffolds are authored per-user via the Behavioral track.
 
   // ── Companies ───────────────────────────────────────────────────────────────
   must(

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { getServerSettings } from "@/lib/settings/server"
 import { computeReadiness } from "@/lib/readiness"
 
@@ -10,7 +10,7 @@ import { computeReadiness } from "@/lib/readiness"
  * dashboard can answer "am I improving?".
  */
 export async function GET() {
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const readiness = await computeReadiness(supabase)
 
   const [{ data: plan }, { data: mocks }, { data: snapshots }, settings] = await Promise.all([

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 
 /**
  * GET /api/export — a full JSON snapshot of your progress (attempts, cards,
@@ -8,7 +8,7 @@ import { createSupabaseServiceClient } from "@/lib/supabase/server"
  * reproducible from seed.
  */
 export async function GET() {
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const tables = [
     "attempts",
     "cards",

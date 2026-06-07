@@ -1,8 +1,8 @@
 import "server-only"
 import { reviewCard, type RecallGradeLabel } from "@/lib/fsrs/scheduler"
-import type { createSupabaseServiceClient } from "@/lib/supabase/server"
+import type { createSupabaseServerClient } from "@/lib/supabase/server"
 
-type SupabaseClient = ReturnType<typeof createSupabaseServiceClient>
+type SupabaseClient = Awaited<ReturnType<typeof createSupabaseServerClient>>
 
 /**
  * Hybrid spaced repetition for exercises (PRD v3 §09, owner decision): an

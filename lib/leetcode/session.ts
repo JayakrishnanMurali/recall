@@ -1,5 +1,5 @@
 import "server-only"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { decryptSecret, encryptSecret } from "./crypto"
 
 export interface LeetCodeSession {
@@ -14,11 +14,11 @@ export interface LeetCodeSession {
  * bootstrap (LEETCODE_SESSION / LEETCODE_CSRF) on a cold project.
  */
 export async function getActiveSession(): Promise<LeetCodeSession | null> {
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
+  // RLS scopes this to the signed-in user's single lc_session row.
   const { data } = await supabase
     .from("lc_session")
     .select("enc_session, enc_csrf, validated_at")
-    .eq("id", true)
     .maybeSingle()
 
   if (data?.enc_session && data.enc_csrf) {
@@ -43,15 +43,19 @@ export async function getActiveSession(): Promise<LeetCodeSession | null> {
 
 /** Encrypts and persists credentials, stamping validated_at = now (PRD §09). */
 export async function saveSession(session: string, csrf: string): Promise<void> {
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) throw new Error("UNAUTHENTICATED")
   const { error } = await supabase.from("lc_session").upsert(
     {
-      id: true,
+      user_id: user.id,
       enc_session: encryptSecret(session),
       enc_csrf: encryptSecret(csrf),
       validated_at: new Date().toISOString(),
     },
-    { onConflict: "id" },
+    { onConflict: "user_id" },
   )
   if (error) throw error
 }

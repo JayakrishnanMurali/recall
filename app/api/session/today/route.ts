@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 import { composeSession, type ComposedItem } from "@/lib/session/compose"
 
 function todayString(): string {
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   const minutesBudget = Number(url.searchParams.get("minutes") ?? 75)
   const isWeekend = url.searchParams.get("weekend") === "true"
 
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const today = todayString()
 
   let { data: session } = await supabase
@@ -134,7 +134,7 @@ export async function GET(request: Request) {
 }
 
 async function computeStreak(
-  supabase: ReturnType<typeof createSupabaseServiceClient>,
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   today: string,
   todayComplete: boolean,
 ): Promise<number> {
@@ -161,7 +161,7 @@ async function computeStreak(
 }
 
 async function computeUnaidedPercent(
-  supabase: ReturnType<typeof createSupabaseServiceClient>,
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
 ): Promise<number> {
   const { data } = await supabase
     .from("attempts")

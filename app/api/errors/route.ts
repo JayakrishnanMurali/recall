@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSupabaseServiceClient } from "@/lib/supabase/server"
+import { createSupabaseServerClient } from "@/lib/supabase/server"
 
 interface ErrorRow {
   id: string
@@ -13,7 +13,7 @@ interface ErrorRow {
 
 /** GET /api/errors — the cross-track error log (PRD v3 §12). */
 export async function GET() {
-  const supabase = createSupabaseServiceClient()
+  const supabase = await createSupabaseServerClient()
   const { data } = await supabase
     .from("errors")
     .select(
