@@ -3,7 +3,16 @@
 import Link from "next/link"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
-import { Check, ChevronRight, Circle, SkipForward, Clock, Target } from "lucide-react"
+import {
+  Check,
+  ChevronRight,
+  Circle,
+  SkipForward,
+  Clock,
+  Target,
+  Plus,
+  Sparkles,
+} from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
@@ -13,6 +22,7 @@ import { ReviewDialog } from "@/components/review/review-dialog"
 import {
   useTodaySession,
   useSessionAction,
+  useExtendSession,
   type TodaySessionItem,
 } from "@/lib/hooks/use-today-session"
 import { usePlan } from "@/lib/stores/plan-store"
@@ -88,6 +98,9 @@ function SessionRow({
       >
         {reasonLabel[item.reason]}
       </Badge>
+      {item.bonus ? (
+        <Sparkles className="size-3.5 text-info" aria-label="bonus" />
+      ) : null}
       {item.kind === "review" ? (
         // Due reviews open the FSRS flip-card loop in place — no navigation.
         <ReviewDialog
@@ -125,7 +138,23 @@ export default function TodayPage() {
   const { data, isLoading } = useTodaySession()
   const { data: planData } = usePlan()
   const action = useSessionAction()
+  const extend = useExtendSession()
   const queryClient = useQueryClient()
+
+  function handleKeepGoing() {
+    extend.mutate(undefined, {
+      onSuccess: (result) => {
+        if (result.added > 0) {
+          toast.success(
+            `Added ${result.added} bonus rep${result.added === 1 ? "" : "s"}. Keep going.`,
+          )
+        } else {
+          toast.info("You've cleared today's available work. A mock is your best next rep.")
+        }
+      },
+      onError: () => toast.error("Couldn't add more right now."),
+    })
+  }
 
   // After an in-place review session, refresh Today (the review item reconciles
   // to solved once nothing's due) and the readiness rollup.
@@ -225,6 +254,30 @@ export default function TodayPage() {
           </div>
         ) : null}
       </Card>
+
+      {/* "Keep going" — the optional bonus round once the plan is done. The core
+          list stays completable; this just gives extra appetite an on-ramp. Gated
+          on a real solve (not all-skipped) so the session won't recompose-wipe it. */}
+      {data?.status === "complete" && completed > 0 ? (
+        <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl border border-border bg-card py-6 text-center ring-1 ring-foreground/10">
+          <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+            <Check className="size-4 text-primary" aria-hidden /> Today&apos;s plan is done — streak safe.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Button size="sm" onClick={handleKeepGoing} disabled={extend.isPending}>
+              <Plus className="size-3.5" aria-hidden /> Keep going
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link href="/mocks">
+                <Target className="size-3.5" aria-hidden /> Run a mock
+              </Link>
+            </Button>
+          </div>
+          <p className="max-w-sm text-[11px] text-muted-foreground">
+            Bonus reps count toward readiness just the same — they&apos;re extra, never required.
+          </p>
+        </div>
+      ) : null}
     </PageContainer>
   )
 }

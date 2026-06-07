@@ -39,7 +39,7 @@ export interface TrackStory {
 }
 
 export interface LessonResource {
-  kind: "video" | "visualization" | "article" | "docs" | "editorial"
+  kind: "video" | "visualization" | "article" | "docs" | "editorial" | "paper"
   label: string
   url: string
 }

@@ -5,6 +5,8 @@
  * memory, clipboard-graded) rather than build exercises. Authored, no AI.
  */
 import type { SeedCompetency, SeedTrack } from "../shape"
+import { attachResources } from "./attach-resources"
+import { frontendResources } from "./frontend-resources"
 
 /** Helper: an `explain` exercise that asks for a from-memory explanation. */
 function explain(slug: string, title: string, prompt: string): SeedCompetency["exercises"] {
@@ -226,7 +228,7 @@ export const jsInternalsTrack: SeedTrack = {
     { slug: "js-runtime", name: "Runtime & Async", phase: "foundations" },
     { slug: "js-objects", name: "Objects, Types & Modules", phase: "foundations" },
   ],
-  competencies: jsCompetencies,
+  competencies: attachResources(jsCompetencies, frontendResources),
 }
 
 // ── React Internals ──────────────────────────────────────────────────────────
@@ -419,7 +421,7 @@ export const reactInternalsTrack: SeedTrack = {
     { slug: "react-performance", name: "Render Performance", phase: "intermediate" },
     { slug: "react-advanced", name: "Advanced & Concurrent", phase: "advanced" },
   ],
-  competencies: reactCompetencies,
+  competencies: attachResources(reactCompetencies, frontendResources),
 }
 
 // ── Browser Internals ─────────────────────────────────────────────────────────
@@ -578,7 +580,7 @@ export const browserInternalsTrack: SeedTrack = {
     { slug: "browser-network", name: "Network, Caching & Storage", phase: "intermediate" },
     { slug: "browser-security", name: "Security & Threading", phase: "advanced" },
   ],
-  competencies: browserCompetencies,
+  competencies: attachResources(browserCompetencies, frontendResources),
 }
 
 // ── Frontend Performance ──────────────────────────────────────────────────────
@@ -756,5 +758,5 @@ export const perfTrack: SeedTrack = {
     { slug: "perf-delivery", name: "Delivery, Network & Caching", phase: "intermediate" },
     { slug: "perf-runtime", name: "Runtime & Memory", phase: "advanced" },
   ],
-  competencies: perfCompetencies,
+  competencies: attachResources(perfCompetencies, frontendResources),
 }

@@ -20,6 +20,13 @@ export interface ComposeOptions {
    *  on the day's FIRST composition; false when re-composing an unstarted session
    *  after a settings change, so we don't keep eating into the new-card pool. */
   introduceNew?: boolean
+  /** "bonus" composes a few EXTRA practice picks beyond the budget (the "keep
+   *  going" round after the day's plan is done): no new cards, no reviews, no due
+   *  re-solves — just fresh reps, capped at `bonusCount`, excluding what's already
+   *  in today's session via `excludeExerciseIds`. */
+  mode?: "full" | "bonus"
+  excludeExerciseIds?: string[]
+  bonusCount?: number
 }
 
 /** Track emphasis when no plan phase covers today (PRD §08 Foundations row). */
@@ -76,7 +83,16 @@ interface CompetencyRow {
  */
 export async function composeSession(options: ComposeOptions): Promise<ComposedItem[]> {
   const supabase = createSupabaseServiceClient()
-  const { minutesBudget, isWeekend, date, introduceNew = true } = options
+  const {
+    minutesBudget,
+    isWeekend,
+    date,
+    introduceNew = true,
+    mode = "full",
+    excludeExerciseIds = [],
+    bonusCount = 3,
+  } = options
+  const isBonus = mode === "bonus"
   const nowIso = new Date().toISOString()
 
   const [
@@ -168,6 +184,8 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
   const usedTracks: string[] = []
   const usedCompetencies = new Set<string>()
   const usedExercises = new Set<string>()
+  // Bonus round: never re-offer what's already in today's session.
+  for (const id of excludeExerciseIds) usedExercises.add(id)
 
   // ── 1. Introduce new knowledge cards gradually (NOT the whole deck) ─────────
   // New cards start unscheduled (due_at null). Each day a capped batch enters the
@@ -175,7 +193,7 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
   // instead of dumping every seeded card into review on day one. Skipped when
   // re-composing an unstarted session (introduceNew=false) so a settings tweak
   // doesn't admit extra cards every time the page reloads.
-  if (introduceNew) {
+  if (introduceNew && !isBonus) {
     const newPerDay = Math.min(12, Math.max(4, Math.round(minutesBudget / 10)))
     const { data: newCards } = await supabase
       .from("cards")
@@ -216,7 +234,7 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
     .not("unit_id", "is", null)
     .lte("due_at", nowIso)
   const dueCount = dueKnowledge ?? 0
-  if (dueCount > 0) {
+  if (dueCount > 0 && !isBonus) {
     // Honest sizing: a flip knowledge card takes ~30s to retrieve + grade. Cap at
     // 60 min (not 30) so a real retention backlog SHOWS UP in the budget instead
     // of being silently understated — reviews are non-negotiable, so the day must
@@ -242,7 +260,7 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
     .not("exercise_id", "is", null)
     .lte("due_at", nowIso)
     .order("due_at", { ascending: true })
-  for (const card of dueProblems ?? []) {
+  for (const card of (isBonus ? [] : dueProblems) ?? []) {
     if (spent >= minutesBudget) break
     const ex = exerciseById.get(card.exercise_id as string)
     if (!ex || usedExercises.has(ex.id)) continue
@@ -468,14 +486,16 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
     return null
   }
 
-  // ── Fill to budget, alternating learn / practice; weekends allow long-form ──
+  // ── Fill: full mode fills to the minutes budget; bonus mode just yields a few
+  //    extra reps until `bonusCount` items, ignoring the budget. ──────────────
   let alternate = 0
   let stalls = 0
-  while (spent < minutesBudget && stalls < 4) {
-    const remaining = minutesBudget - spent
+  while ((isBonus ? items.length < bonusCount : spent < minutesBudget) && stalls < 4) {
+    const remaining = isBonus ? Number.MAX_SAFE_INTEGER : minutesBudget - spent
     let pick: Pick | null = null
 
-    if (isWeekend && remaining >= 40 && items.length >= 1) {
+    // Weekend long-form is a budget-fill nicety, not a bonus rep — skip in bonus.
+    if (!isBonus && isWeekend && remaining >= 40 && items.length >= 1) {
       pick = nextExercise(true)
     }
     if (!pick) pick = alternate % 2 === 0 ? nextNewLearning() : nextExercise(false)
@@ -498,5 +518,6 @@ export async function composeSession(options: ComposeOptions): Promise<ComposedI
     stalls = 0
   }
 
-  return items
+  // Tag bonus-round picks so the UI can mark them as extra (beyond the plan).
+  return isBonus ? items.map((item) => ({ ...item, bonus: true })) : items
 }

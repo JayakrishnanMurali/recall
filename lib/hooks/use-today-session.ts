@@ -22,6 +22,8 @@ export interface TodaySessionItem {
   note: string
   title: string
   difficulty: "Easy" | "Medium" | "Hard" | null
+  /** Added by "keep going" after the plan was done — extra reps beyond budget. */
+  bonus?: boolean
 }
 
 export interface TodaySession {
@@ -95,6 +97,18 @@ export function useSessionAction() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["today-session"] }),
+  })
+}
+
+/** "Keep going": append a few extra practice reps after the plan is complete. */
+export function useExtendSession() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      apiFetch<{ added: number; exhausted?: boolean }>("/api/session/extend", {
+        method: "POST",
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["today-session"] }),
   })

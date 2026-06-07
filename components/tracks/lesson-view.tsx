@@ -9,6 +9,7 @@ import {
   GraduationCap,
   PlayCircle,
   Network,
+  ScrollText,
 } from "lucide-react"
 import { Markdown } from "@/components/tracks/markdown"
 import type { LessonResource, TrackLesson } from "@/lib/hooks/use-tracks"
@@ -30,6 +31,7 @@ const resourceMeta: Record<
   article: { icon: <FileText className="size-3.5" aria-hidden />, tone: "text-primary" },
   docs: { icon: <BookOpen className="size-3.5" aria-hidden />, tone: "text-primary" },
   editorial: { icon: <GraduationCap className="size-3.5" aria-hidden />, tone: "text-warning" },
+  paper: { icon: <ScrollText className="size-3.5" aria-hidden />, tone: "text-info" },
 }
 
 export function LessonView({ lesson }: { lesson: TrackLesson }) {

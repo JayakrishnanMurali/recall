@@ -5,6 +5,8 @@
  * scores the recalled telling. Seeded with theme scaffolds the user fills in.
  */
 import type { SeedCompetency, SeedTrack } from "../shape"
+import { attachResources } from "./attach-resources"
+import { behavioralResources } from "./behavioral-resources"
 
 const behavioralCompetencies: SeedCompetency[] = [
   {
@@ -331,5 +333,5 @@ export const behavioralTrack: SeedTrack = {
     { slug: "behavioral-themes", name: "Story Themes", phase: "foundations" },
     { slug: "behavioral-senior-themes", name: "Senior Themes", phase: "intermediate" },
   ],
-  competencies: behavioralCompetencies,
+  competencies: attachResources(behavioralCompetencies, behavioralResources),
 }

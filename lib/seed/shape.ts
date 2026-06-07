@@ -22,7 +22,7 @@ export interface SeedUnit {
 /** A curated external resource surfaced under a lesson's "Go deeper" section.
  *  Hand-curated, link-only (no AI). `kind` drives the icon/label grouping. */
 export interface SeedResource {
-  kind: "video" | "visualization" | "article" | "docs" | "editorial"
+  kind: "video" | "visualization" | "article" | "docs" | "editorial" | "paper"
   label: string
   url: string
 }

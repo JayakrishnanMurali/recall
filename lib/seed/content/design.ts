@@ -5,6 +5,8 @@
  * cards, and a realistic design prompt with constraints. Authored, no AI fill.
  */
 import type { SeedCompetency, SeedTrack } from "../shape"
+import { attachResources } from "./attach-resources"
+import { designResources } from "./design-resources"
 
 function designPrompt(
   slug: string,
@@ -269,7 +271,7 @@ export const feSystemDesignTrack: SeedTrack = {
     { slug: "fe-design-performance", name: "Performance & Resilience", phase: "advanced" },
     { slug: "fe-design-system-craft", name: "Systems, A11y & i18n", phase: "advanced" },
   ],
-  competencies: feDesignCompetencies,
+  competencies: attachResources(feDesignCompetencies, designResources),
 }
 
 const sysDesignCompetencies: SeedCompetency[] = [
@@ -521,5 +523,5 @@ export const generalSystemDesignTrack: SeedTrack = {
     { slug: "sd-async", name: "Async, APIs & Limits", phase: "advanced" },
     { slug: "sd-ops", name: "Operability", phase: "advanced" },
   ],
-  competencies: sysDesignCompetencies,
+  competencies: attachResources(sysDesignCompetencies, designResources),
 }

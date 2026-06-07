@@ -277,6 +277,9 @@ export interface SessionItem {
   estimateMinutes: number
   /** One-line "why tonight" reason shown in the UI. */
   note: string
+  /** True for items added by "keep going" after the day's plan was completed —
+   *  extra reps beyond the budget, not part of the core completable list. */
+  bonus?: boolean
 }
 
 export interface DailySession {
